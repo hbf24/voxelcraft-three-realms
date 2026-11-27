@@ -1,0 +1,3936 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>体素世界 Voxelcraft · 生存版</title>
+<link rel="icon" href="data:," />
+<style>
+  :root {
+    --ui: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: Consolas, "Courier New", monospace;
+    --gold: #c9a86a;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: var(--ui); user-select: none; -webkit-user-select: none; }
+  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  body.playing #game { cursor: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.ingame #hud { display: block; }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,.34) 100%); }
+  #tint { position: absolute; inset: 0; transition: background .18s; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; mix-blend-mode: difference; }
+  #cross::before, #cross::after { content: ""; position: absolute; background: #fff; }
+  #cross::before { left: 9px; top: 0; width: 2px; height: 20px; }
+  #cross::after { left: 0; top: 9px; width: 20px; height: 2px; }
+  #debug { position: absolute; left: 10px; top: 10px; font: 13px/1.5 var(--mono); color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.6); white-space: pre; display: none; }
+  #hint { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); font: 600 17px/1.2 var(--ui); color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.85); opacity: 0; transition: opacity .5s; white-space: nowrap; }
+  #modeTag { position: absolute; right: 14px; top: 12px; padding: 6px 12px; border-radius: 6px; background: rgba(12,16,26,.62); border: 1px solid rgba(255,255,255,.24); color: #dfe9ff; font: 600 13px/1 var(--ui); letter-spacing: 1px; }
+  #modeTag span { margin-left: 6px; padding: 2px 5px; border-radius: 3px; background: rgba(255,255,255,.14); font: 600 10px/1 var(--mono); color: #9fb4d8; }
+  body.creative #modeTag { background: rgba(46,26,70,.72); border-color: #b98bff; color: #f3e6ff; }
+  body.creative #modeTag span { background: rgba(185,139,255,.3); color: #fff; }
+  #status { position: absolute; left: 50%; bottom: 86px; transform: translateX(-50%); width: 100%; max-width: 580px; display: flex; justify-content: center; }
+  #meters { width: 560px; display: flex; justify-content: space-between; }
+  #meters canvas { image-rendering: pixelated; width: 240px; height: 21px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.7)); }
+  #hotbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; background: rgba(8,10,16,.58); border: 2px solid rgba(255,255,255,.3); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .slot { position: relative; width: 54px; height: 54px; border: 2px solid rgba(255,255,255,.14); border-radius: 5px; display: grid; place-items: center; transition: border-color .1s, background .1s, transform .1s; }
+  .slot.active { border-color: #fff; background: rgba(255,255,255,.14); transform: translateY(-3px); }
+  .slot img { width: 40px; height: 40px; image-rendering: pixelated; pointer-events: none; }
+  .slot .key { position: absolute; left: 4px; top: 3px; font: 600 10px/1 var(--mono); color: rgba(255,255,255,.7); }
+  .slot .count { position: absolute; right: 4px; bottom: 4px; font: 700 13px/1 var(--ui); color: #fff; text-shadow: 0 1px 2px #000; }
+  .dur { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; background: #2a0808; border-radius: 2px; overflow: hidden; pointer-events: none; }
+  .dur i { display: block; height: 100%; background: #6ee05a; }
+
+  #toasts { position: absolute; right: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .toast { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; background: rgba(20,24,32,.94); border: 2px solid var(--gold); border-radius: 8px; color: #fff; transform: translateX(130%); transition: transform .45s cubic-bezier(.2,.9,.3,1.2), opacity .6s; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  .toast.on { transform: translateX(0); }
+  .toast.off { opacity: 0; }
+  .toast img { width: 36px; height: 36px; image-rendering: pixelated; }
+  .toast small { display: block; color: var(--gold); font: 600 11px/1.3 var(--ui); letter-spacing: 2px; }
+  .toast b { font: 600 16px/1.3 var(--ui); }
+
+  .panelui { position: fixed; inset: 0; display: none; place-items: center; background: rgba(4,6,10,.55); backdrop-filter: blur(2px); cursor: default; z-index: 10; }
+  .panelui.open { display: grid; }
+  .win { background: rgba(16,19,27,.96); border: 2px solid rgba(255,255,255,.22); border-radius: 12px; padding: 18px 20px; color: #e8edf5; box-shadow: 0 30px 80px rgba(0,0,0,.7); }
+  .win h3 { margin: 0 0 12px; font: 600 15px/1 var(--ui); letter-spacing: 4px; color: #fff; }
+  .islot { position: relative; width: 48px; height: 48px; background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.16); border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
+  .islot:hover { background: rgba(255,255,255,.22); border-color: #fff; }
+  .islot.result { width: 58px; height: 58px; border-color: var(--gold); }
+  .islot img { width: 38px; height: 38px; image-rendering: pixelated; pointer-events: none; }
+  .islot.result img { width: 46px; height: 46px; }
+  .islot .n { position: absolute; right: 3px; bottom: 2px; font: 700 13px/1.1 var(--ui); color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  .grid9 { display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; }
+  .gridinv { display: grid; grid-template-columns: repeat(9, 48px); gap: 6px; }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .arrow { position: relative; width: 44px; height: 24px; }
+  .arrow::before { content: ""; position: absolute; left: 0; top: 9px; width: 30px; height: 6px; background: #4a5468; }
+  .arrow::after { content: ""; position: absolute; right: 0; top: 2px; border: 11px solid transparent; border-left: 14px solid #4a5468; }
+  .arrow i { position: absolute; left: 0; top: 9px; height: 6px; width: 0; background: #f3d27a; }
+  .arrow.done::after { border-left-color: #f3d27a; }
+  .flame { position: relative; width: 22px; height: 22px; background: #3a2a12; clip-path: polygon(50% 0, 82% 34%, 100% 70%, 80% 100%, 20% 100%, 0 70%, 18% 34%); }
+  .flame i { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; background: linear-gradient(#ffd84a, #ff7a1e); }
+  #recipes { width: 236px; max-height: 404px; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 50px); gap: 6px; align-content: start; padding: 4px; }
+  .rbtn { width: 50px; height: 50px; background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.14); border-radius: 6px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .rbtn img { width: 38px; height: 38px; image-rendering: pixelated; }
+  .rbtn.ok { border-color: #8fd45f; background: rgba(143,212,95,.16); }
+  .rbtn.no { opacity: .3; cursor: not-allowed; }
+  .rbtn.ok:hover { filter: brightness(1.35); }
+  #cursorItem { position: fixed; left: 0; top: 0; width: 44px; height: 44px; pointer-events: none; z-index: 30; display: none; }
+  #cursorItem img { width: 44px; height: 44px; image-rendering: pixelated; }
+  #cursorItem .n { position: absolute; right: 0; bottom: 0; font: 700 13px/1 var(--ui); color: #fff; text-shadow: 0 1px 2px #000; }
+  .tip { font: 12px/1.6 var(--ui); color: #aab6c8; margin-top: 12px; }
+
+  #overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(6,8,14,.42); backdrop-filter: blur(2px); }
+  body.playing #overlay { display: none; }
+  .panel { text-align: center; color: #fff; padding: 34px 52px 30px; background: rgba(10,12,20,.76); border: 2px solid rgba(255,255,255,.16); border-radius: 14px; box-shadow: 0 28px 70px rgba(0,0,0,.55); }
+  .panel h1 { margin: 0; font-size: 46px; letter-spacing: 4px; text-shadow: 0 3px 0 #2c6a1b, 0 4px 0 #1d4712, 0 10px 26px rgba(0,0,0,.6); }
+  .panel h1.dead { color: #ff5d5d; text-shadow: 0 3px 0 #6b0f0f, 0 10px 26px rgba(0,0,0,.6); }
+  .panel p { margin: 10px 0 22px; color: #cfd8e6; font-size: 15px; line-height: 1.6; }
+  .panel p.wide { max-width: 460px; }
+  .btn { pointer-events: auto; cursor: pointer; font: 700 18px/1 var(--ui); color: #1b2a12; padding: 14px 40px; border: none; border-radius: 8px; background: linear-gradient(#8fd45f, #5fae37); box-shadow: 0 4px 0 #376b1c, 0 8px 20px rgba(0,0,0,.4); transition: transform .08s, filter .12s; }
+  .btn-alt { margin-top: 12px; font-size: 14px; padding: 10px 26px; color: #f4e6c4; background: linear-gradient(#5a6f9e, #35456b); box-shadow: 0 4px 0 #1f2942, 0 8px 20px rgba(0,0,0,.4); }
+  .btn-alt:hover { filter: brightness(1.18); }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #376b1c; }
+  .btn:disabled { cursor: progress; filter: saturate(.3) brightness(.8); }
+  .keys { margin-top: 22px; display: grid; grid-template-columns: auto auto; gap: 5px 18px; justify-content: center; font: 14px/1.5 var(--ui); color: #b9c4d4; text-align: left; }
+  .keys b { color: #fff; font-weight: 600; font-family: var(--mono); }
+  #err { position: fixed; left: 12px; right: 12px; bottom: 12px; max-height: 40vh; overflow: auto; display: none; padding: 10px 14px; background: rgba(120,0,0,.92); color: #fff; font: 13px/1.5 var(--mono); white-space: pre-wrap; border-radius: 6px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="vignette"></div>
+  <div id="tint"></div>
+  <div id="cross"></div>
+  <div id="debug"></div>
+  <div id="hint"></div>
+  <div id="toasts"></div>
+  <div id="modeTag">生存模式 <span>F4</span></div>
+  <div id="status">
+    <div id="meters">
+      <canvas id="hearts" width="240" height="21"></canvas>
+      <canvas id="food" width="240" height="21"></canvas>
+    </div>
+  </div>
+  <div id="hotbar"></div>
+</div>
+<div id="overlay">
+  <div class="panel">
+    <h1 id="ovTitle">体素世界</h1>
+    <p id="ovSub">程序化无限地形 · 分块加载 · 昼夜循环</p>
+    <button id="ovBtn" class="btn" disabled>正在生成世界…</button>
+    <button id="creativeBtn" class="btn btn-alt" style="display:none">切换到创造模式（飞行）</button>
+    <div class="keys" id="ovKeys">
+      <span><b>W A S D</b></span><span>移动　<b>空格</b> 跳跃　<b>Shift</b> 疾跑</span>
+      <span><b>F4</b></span><span>切换创造模式（飞行：空格升 / Shift 降 / Ctrl 加速）</span>
+      <span><b>左键</b></span><span>挖掘方块 / 攻击（需按住一会儿）</span>
+      <span><b>右键</b></span><span>放置方块 / 使用 / 进食 / 拉弓 / 打开工作台和熔炉</span>
+      <span><b>E</b></span><span>背包与合成（右侧有配方书，点一下自动放材料）</span>
+      <span><b>1 – 9 / 滚轮</b></span><span>切换手中的物品</span>
+      <span><b>F3 / Esc</b></span><span>调试信息 / 暂停</span>
+    </div>
+  </div>
+</div>
+<div id="inv" class="panelui">
+  <div class="win">
+    <div class="row" style="align-items:flex-start">
+      <div>
+        <h3>合 成</h3>
+        <div class="row">
+          <div id="craftGrid" class="grid9"></div>
+          <div class="arrow"><i></i></div>
+          <div id="craftOut" class="islot result"></div>
+        </div>
+        <h3 style="margin-top:18px">背 包</h3>
+        <div data-inv="main" class="gridinv"></div>
+        <div data-inv="hot" class="gridinv" style="margin-top:10px"></div>
+      </div>
+      <div>
+        <h3>配 方 书</h3>
+        <div id="recipes"></div>
+      </div>
+    </div>
+    <div class="tip">左键 拿取 / 放下整组　右键 放一个 / 拿一半　Shift+左键 快速移动　点配方自动放入材料　E / Esc 关闭</div>
+  </div>
+</div>
+<div id="furn" class="panelui">
+  <div class="win">
+    <div class="row" style="align-items:flex-start">
+      <div>
+        <h3>熔 炉</h3>
+        <div class="row">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+            <div id="fIn" class="islot"></div>
+            <div id="flame" class="flame"><i></i></div>
+            <div id="fFuel" class="islot"></div>
+          </div>
+          <div id="fArrow" class="arrow"><i></i></div>
+          <div id="fOut" class="islot result"></div>
+        </div>
+        <h3 style="margin-top:18px">背 包</h3>
+        <div data-inv="main" class="gridinv"></div>
+        <div data-inv="hot" class="gridinv" style="margin-top:10px"></div>
+      </div>
+      <div class="tip" style="max-width:230px;margin-top:2px">上面放矿石或生肉，下面放燃料（煤、木板、原木、木棍）。烧炼需要几秒，关掉窗口也会继续。<br><br>粗铁 → 铁锭　粗金 → 金锭　沙子 → 玻璃　圆石 → 石头　原木 → 煤　生肉 → 熟肉</div>
+    </div>
+    <div class="tip">E / Esc 关闭</div>
+  </div>
+</div>
+<div id="cursorItem"><img alt="" /><span class="n"></span></div>
+<div id="err"></div>
+
+<script type="module">
+
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+/* ══════════════════ 1. 通用工具 ══════════════════ */
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(99);
+const rr = (a, b = 0) => b + (a - b) * rand();
+
+// 整数坐标哈希 → [0,1)，用于确定性的逐方块随机（树、矿物、床岩）
+function hash3(x, y, z) {
+  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(z | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const hash2 = (x, z) => hash3(x, 1013904223, z);
+
+function strHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function vhash(x, y) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  return lerp(lerp(vhash(xi, yi), vhash(xi + 1, yi), sx), lerp(vhash(xi, yi + 1), vhash(xi + 1, yi + 1), sx), sy);
+}
+
+/* ══════════════════ 2. Simplex 噪声（2D / 3D，带种子） ══════════════════ */
+const GRAD3 = new Float32Array([1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0, 1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1]);
+const F2 = 0.5 * (Math.sqrt(3) - 1), G2 = (3 - Math.sqrt(3)) / 6, F3 = 1 / 3, G3 = 1 / 6;
+
+class Simplex {
+  constructor(seed) {
+    const r = mulberry32(seed);
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      const t = p[i]; p[i] = p[j]; p[j] = t;
+    }
+    this.perm = new Uint8Array(512);
+    this.permMod12 = new Uint8Array(512);
+    for (let i = 0; i < 512; i++) {
+      this.perm[i] = p[i & 255];
+      this.permMod12[i] = this.perm[i] % 12;
+    }
+  }
+
+  noise2D(xin, yin) {
+    const perm = this.perm, pm = this.permMod12;
+    const s = (xin + yin) * F2;
+    const i = Math.floor(xin + s), j = Math.floor(yin + s);
+    const t = (i + j) * G2;
+    const x0 = xin - (i - t), y0 = yin - (j - t);
+    const i1 = x0 > y0 ? 1 : 0, j1 = 1 - i1;
+    const x1 = x0 - i1 + G2, y1 = y0 - j1 + G2;
+    const x2 = x0 - 1 + 2 * G2, y2 = y0 - 1 + 2 * G2;
+    const ii = i & 255, jj = j & 255;
+    let n0 = 0, n1 = 0, n2 = 0, t0, gi;
+    t0 = 0.5 - x0 * x0 - y0 * y0;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + perm[jj]] * 3; n0 = t0 * t0 * (GRAD3[gi] * x0 + GRAD3[gi + 1] * y0); }
+    t0 = 0.5 - x1 * x1 - y1 * y1;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + i1 + perm[jj + j1]] * 3; n1 = t0 * t0 * (GRAD3[gi] * x1 + GRAD3[gi + 1] * y1); }
+    t0 = 0.5 - x2 * x2 - y2 * y2;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + 1 + perm[jj + 1]] * 3; n2 = t0 * t0 * (GRAD3[gi] * x2 + GRAD3[gi + 1] * y2); }
+    return 70 * (n0 + n1 + n2);
+  }
+
+  noise3D(xin, yin, zin) {
+    const perm = this.perm, pm = this.permMod12;
+    const s = (xin + yin + zin) * F3;
+    const i = Math.floor(xin + s), j = Math.floor(yin + s), k = Math.floor(zin + s);
+    const t = (i + j + k) * G3;
+    const x0 = xin - (i - t), y0 = yin - (j - t), z0 = zin - (k - t);
+    let i1, j1, k1, i2, j2, k2;
+    if (x0 >= y0) {
+      if (y0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+      else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
+      else { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
+    } else {
+      if (y0 < z0) { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
+      else if (x0 < z0) { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
+      else { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+    }
+    const x1 = x0 - i1 + G3, y1 = y0 - j1 + G3, z1 = z0 - k1 + G3;
+    const x2 = x0 - i2 + 2 * G3, y2 = y0 - j2 + 2 * G3, z2 = z0 - k2 + 2 * G3;
+    const x3 = x0 - 1 + 3 * G3, y3 = y0 - 1 + 3 * G3, z3 = z0 - 1 + 3 * G3;
+    const ii = i & 255, jj = j & 255, kk = k & 255;
+    let n0 = 0, n1 = 0, n2 = 0, n3 = 0, t0, gi;
+    t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + perm[jj + perm[kk]]] * 3; n0 = t0 * t0 * (GRAD3[gi] * x0 + GRAD3[gi + 1] * y0 + GRAD3[gi + 2] * z0); }
+    t0 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + i1 + perm[jj + j1 + perm[kk + k1]]] * 3; n1 = t0 * t0 * (GRAD3[gi] * x1 + GRAD3[gi + 1] * y1 + GRAD3[gi + 2] * z1); }
+    t0 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + i2 + perm[jj + j2 + perm[kk + k2]]] * 3; n2 = t0 * t0 * (GRAD3[gi] * x2 + GRAD3[gi + 1] * y2 + GRAD3[gi + 2] * z2); }
+    t0 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
+    if (t0 > 0) { t0 *= t0; gi = pm[ii + 1 + perm[jj + 1 + perm[kk + 1]]] * 3; n3 = t0 * t0 * (GRAD3[gi] * x3 + GRAD3[gi + 1] * y3 + GRAD3[gi + 2] * z3); }
+    return 32 * (n0 + n1 + n2 + n3);
+  }
+
+  fbm2(x, y, oct) {
+    let a = 1, f = 1, s = 0, n = 0;
+    for (let i = 0; i < oct; i++) { s += a * this.noise2D(x * f, y * f); n += a; a *= 0.5; f *= 2; }
+    return s / n;
+  }
+}
+
+/* ══════════════════ WORLDGEN（纯函数） ══════════════════ */
+const SEED = 20261124;
+const noise = new Simplex(SEED), noiseB = new Simplex(SEED + 101);
+const CHUNK = 16, HEIGHT = 192, SEA = 110;
+const SNOW_LINE = 150, ROCK_LINE = 138, LAVA_LEVEL = 90;
+
+const B = { AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, SAND: 4, WATER: 5, LOG: 6, LEAVES: 7, SNOW: 8, BEDROCK: 9,
+  COAL_ORE: 10, IRON_ORE: 11, GOLD_ORE: 12, DIAMOND_ORE: 13, TALLGRASS: 14, POPPY: 15, DANDELION: 16,
+  PLANKS: 18, COBBLE: 19, CRAFTING: 20, FURNACE: 21, TORCH: 22, GLASS: 23, LAVA: 24, COBWEB: 25, GRAVEL: 26,
+  PRISM: 27, SEA_LANTERN: 28, GOLDBLOCK: 29, CORAL: 30,
+  MARBLE: 31, DARKSTONE: 32, MURAL: 33, PAINTED: 34, MOSAIC: 35, CRYSTAL: 36, LAPIS: 37, JADE: 38 };
+
+function surfaceHeight(x, z) {
+  const c = noise.fbm2(x * 0.0032, z * 0.0032, 4);              // 大陆起伏：决定海陆
+  const hills = noise.fbm2(x * 0.013 + 37.1, z * 0.013 - 11.7, 4); // 丘陵细节
+  const m = smoothstep(0.08, 0.5, noiseB.fbm2(x * 0.0021 - 91.3, z * 0.0021 + 44.8, 3)); // 山地掩码
+  const r = 1 - Math.abs(noiseB.fbm2(x * 0.011 + 5.5, z * 0.011 + 77.7, 3));             // 山脊
+  return clamp(Math.floor(113 + c * 18 + hills * 6 + m * (4 + r * r * 46)), 83, 176);
+}
+
+const caveEntrance = (x, z, h) => h > SEA + 1 && noise.fbm2(x * 0.012 + 500, z * 0.012 - 500, 2) >= 0.3;
+
+function isCave(x, y, z, h, entrance) {
+  if (y < 86 || y > h) return false;
+  if (h - y < 5 && !entrance) return false;
+  const a = noise.noise3D(x * 0.03, y * 0.05, z * 0.03);
+  const b = noiseB.noise3D(x * 0.03, y * 0.05, z * 0.03);
+  const thick = 0.07 + 0.03 * (noise.fbm2(x * 0.01 - 250, z * 0.01 + 250, 2) + 1);
+  if (a * a + b * b < thick * thick) return true;
+  return y < 120 && noise.noise3D(x * 0.02 + 90, y * 0.03, z * 0.02 - 40) > 0.58;
+}
+
+function treeAt(x, z, h) {
+  if (h <= SEA + 1 || h > 154) return 0;
+  const forest = noiseB.fbm2(x * 0.0065 + 12.3, z * 0.0065 - 8.8, 3);
+  const density = forest > 0.05 ? 0.028 + forest * 0.035 : 0.004;
+  if (hash2(x, z) >= density) return 0;
+  if (isCave(x, h, z, h, caveEntrance(x, z, h))) return 0;
+  return 4 + Math.floor(hash2(x + 31, z - 17) * 3);
+}
+
+// 石层里的矿物与沙砾团
+function oreOrStone(x, y, z) {
+  if (noiseB.noise3D(x * 0.07 + 700, y * 0.07 - 300, z * 0.07) > 0.6) return B.GRAVEL;
+  const o = noise.noise3D(x * 0.21 + 1000, y * 0.21, z * 0.21);
+  if (o > 0.66) return y < 140 ? B.COAL_ORE : B.STONE;
+  if (o < -0.68) return y < 122 ? B.IRON_ORE : B.STONE;
+  const o2 = noiseB.noise3D(x * 0.25, y * 0.25 + 300, z * 0.25);
+  if (o2 > 0.8) return y < 106 ? B.GOLD_ORE : B.STONE;
+  if (o2 < -0.8) return y < 96 ? B.DIAMOND_ORE : B.STONE;
+  return B.STONE;
+}
+
+/* ── 海底宫殿：确定性程序化结构（人工深海盆地 + 水下神殿 + 墓室） ── */
+const PALACE = {
+  cx: 48, cz: 144,
+  basinR2: 84 * 84,   // 深海盆地半径平方（直径 168）
+  base: 84,           // 盆地海床
+  floor: 85,          // 宫殿地板
+  top: 108,           // 宫殿顶（海平面 110 以下，完全淹没）
+  r: 52,              // 宫殿半边长（占地 105×105）
+  gateR: 12,          // 正面门廊外伸长度
+};
+/* ── 深海地宫：海床小门 → 竖井 → 多层迷宫 → 大厅 → 玄宫 ──
+   房间 [x1,x2, z1,z2, y1,y2, kind, theme]；
+   kind 0=水井 1=廊 2=室 3=大厅 4=玄宫；theme 0=石棺 1=列柱 2=图腾 3=雕塑 4=藏宝 5=玄宫。
+   硬约束：走廊净空；大房间(theme>=1)允许成排落地的柱/像阵——整齐但不乱。 */
+const TOMB_ROOMS = [
+  // 入口
+  [46,50, 199,203, 62,83, 0, 0],   // 海床废弃水井 → 竖井一（21 格）
+  // 上层迷宫（y62-65）
+  [46,50, 203,218, 62,65, 1, 0],   // 廊：南
+  [50,66, 213,217, 62,65, 1, 0],   // 廊：东岔
+  [62,76, 207,223, 60,69, 2, 3],   // 东陪葬室：雕塑厅
+  [66,70, 217,234, 62,65, 1, 0],   // 廊：南
+  [38,70, 230,234, 62,65, 1, 0],   // 廊：西横廊
+  [36,48, 218,234, 60,69, 2, 2],   // 西陪葬室：图腾室
+  [38,42, 232,246, 62,65, 1, 0],   // 廊：南
+  [70,78, 216,220, 60,67, 2, 4],   // 东侧死胡同：藏宝室
+  [70,74, 220,232, 62,65, 1, 0],   // 廊：回环
+  [38,42, 244,250, 46,63, 0, 0],   // 幽井一（17 格）
+  // 中层迷宫（y46-49）
+  [38,42, 250,266, 46,49, 1, 0],
+  [42,58, 260,264, 46,49, 1, 0],
+  [54,68, 254,270, 44,53, 2, 1],   // 东小室：列柱殿
+  [56,60, 264,280, 46,49, 1, 0],
+  [28,60, 276,280, 46,49, 1, 0],
+  [26,38, 268,284, 44,53, 2, 0],   // 西小室：石棺厅
+  [20,30, 276,280, 44,51, 2, 2],   // 西侧死胡同：图腾室
+  [28,32, 278,290, 46,49, 1, 0],
+  [26,34, 288,296, 30,47, 0, 0],   // 幽井二（17 格）
+  // 下层
+  [26,30, 296,306, 30,33, 1, 0],
+  [16,48, 302,330, 26,44, 3, 5],   // 中层大厅：恢弘列柱殿（放大）
+  [28,34, 328,338, 12,29, 0, 0],   // 幽井三（17 格）
+  // 玄宫：超大空间
+  [26,34, 336,346, 10,15, 1, 0],   // 终廊
+  [8,56, 344,384, 8,44, 4, 5],     // 玄宫：49×41、高 37
+];
+function tombFind(x, y, z, grow) {
+  for (let i = 0; i < TOMB_ROOMS.length; i++) {
+    const r = TOMB_ROOMS[i];
+    if (x >= r[0] - grow && x <= r[1] + grow && y >= r[4] - grow && y <= r[5] + grow && z >= r[2] - grow && z <= r[3] + grow) return r;
+  }
+  return null;
+}
+// 石棺：贴房间远端墙成组摆放，整齐不挡主通道
+function tombSarc(x, y, z, r) {
+  const cx = (r[0] + r[1]) >> 1, z2 = r[3], y1 = r[4];
+  const scale = r[6] === 4 ? 2 : r[6] === 3 ? 1 : 0;
+  const hw = 2 + scale, hd = 2 + scale;
+  if (x < cx - hw || x > cx + hw || z < z2 - 1 - hd || z > z2 - 1 || y < y1 || y > y1 + 2 + scale) return null;
+  if (y === y1 + 2 + scale) return Math.abs(x - cx) <= 1 ? B.JADE : B.GOLDBLOCK;
+  if (y === y1 + 1 + scale) return B.MARBLE;
+  return B.DARKSTONE;
+}
+// 落地成排装饰：立像阵 / 图腾柱阵 / 列柱阵。整齐网格，成行成列，绝不随机散落。
+function floorStatuary(x, y, z, r) {
+  const theme = r[7];
+  if (theme < 1) return null;
+  const x1 = r[0], x2 = r[1], z1 = r[2], z2 = r[3], y1 = r[4], y2 = r[5];
+  const cx = (x1 + x2) >> 1, cz = (z1 + z2) >> 1;
+  const dy = y - y1;
+  // 只在大房间放落地阵；列位置按房间半宽动态算，保证立在地面且不落到墙外
+  if (x2 - x1 < 12 || z2 - z1 < 12) return null;
+  if (z > z2 - 7) return null;                       // 远端留给石棺
+  const hw = (x2 - x1) >> 1;                          // 半宽
+  const colD = Math.abs(x - cx);
+  if (colD > hw - 2) return null;                     // 离墙至少 2 格，绝不嵌进 shell
+  if (colD <= 1) return null;                         // 中轴留空
+  const onRow = (z - z1) % 7 === 3;
+  if (!onRow) return null;
+
+  // 列柱阵：内圈/外圈两圈，白玉柱身+彩绘环+稀疏冷光，从地面立起
+  if (theme === 5 || (theme === 1 && x2 - x1 > 24)) {
+    const inner = Math.max(3, Math.round(hw * 0.55)), outer = Math.max(5, Math.round(hw * 0.85));
+    if (colD !== inner && colD !== outer) return null;
+    const h = Math.min(y2 - y1 - 3, 30);
+    if (dy < 0 || dy > h) return null;
+    if (dy === 0 || dy === 1) return B.GOLDBLOCK;      // 落地柱基
+    if (dy === h) return B.GOLDBLOCK;                  // 柱顶鎏金
+    if (dy % 20 === 8 && colD === inner) return B.SEA_LANTERN;
+    if (dy % 5 === 0) return B.PAINTED;
+    return B.MARBLE;
+  }
+  // 雕塑阵：基座→袍身→头→发光冠，成排立在地面
+  if (theme === 5 && x2 - x1 > 24) {
+    const col = Math.max(3, Math.round(hw * 0.6));
+    if (colD !== col) return null;
+    if (dy < 0 || dy > 6) return null;
+    if (dy === 0) return B.GOLDBLOCK;
+    if (dy <= 3) return B.MARBLE;
+    if (dy === 4) return B.PAINTED;
+    if (dy === 5) return B.JADE;
+    return B.CRYSTAL;                                  // 冠顶水晶（材质自发光，不叠加冷光）
+  }
+  // 图腾柱阵：彩环 + 兽面浮雕 + 水晶顶，成排立在地面
+  if (theme === 5 && false) {
+    const col = Math.max(3, Math.round(hw * 0.55));
+    if (colD !== col) return null;
+    if (dy < 0 || dy > 7) return null;
+    if (dy === 0) return B.GOLDBLOCK;
+    if (dy % 2 === 1) return B.MURAL;
+    return dy === 6 ? B.CRYSTAL : B.PAINTED;
+  }
+  return null;
+}
+function deepTombBlock(x, y, z, b) {
+  if (x < 6 || x > 82 || z < 195 || z > 390 || y < 6 || y > 95) return null;
+
+  // ── ① 通行体：水井灌水；房间纯空气 + 规整落地阵/石棺 ──
+  const room = tombFind(x, y, z, 0);
+  if (room) {
+    if (room[6] === 0) return B.WATER;
+    const fs = floorStatuary(x, y, z, room);
+    if (fs !== null) return fs;
+    if (room[6] >= 2) {
+      const sc = tombSarc(x, y, z, room);
+      if (sc !== null) return sc;
+    }
+    return B.AIR;
+  }
+
+  // ── ② 大厅/玄宫上方的阶梯穹顶：多层金环/彩绘环 + 中央水晶穹顶 ──
+  for (const r of TOMB_ROOMS) {
+    if (r[6] < 3 || y <= r[5] || y > r[5] + 8) continue;
+    const cx = (r[0] + r[1]) >> 1, cz = (r[2] + r[3]) >> 1, t = y - r[5] - 1;
+    const m = Math.max(Math.abs(x - cx), Math.round(Math.abs(z - cz) * 1.25));
+    const lim = Math.max(0, Math.min((r[1] - r[0]) >> 1, (r[3] - r[2]) >> 1) - t * 3);
+    if (m <= lim) {
+      if (m === lim) return t % 2 === 0 ? B.GOLDBLOCK : B.PAINTED;
+      if (t >= 4 && m <= 2) return B.CRYSTAL;
+      return B.DARKSTONE;
+    }
+  }
+
+  // ── ③ 外壳：墙 / 地 / 顶 ──
+  const s = tombFind(x, y, z, 1);
+  if (!s) return null;
+  const x1 = s[0], x2 = s[1], z1 = s[2], z2 = s[3], y1 = s[4], y2 = s[5], k = s[6];
+  const theme = s[7] ?? 0;
+  const cx = (x1 + x2) >> 1, cz = (z1 + z2) >> 1;
+
+  // 地板：主题拼花（替换实心地面，不影响行走）
+  if (y === y1 - 1) {
+    if (theme === 4 && (x + z) % 3 === 0) return B.GOLDBLOCK;         // 藏宝室金砖地
+    if (theme === 2 && (x % 5 === 0 || z % 5 === 0)) return B.LAPIS;  // 图腾室青金纹
+    if (k >= 2 && (x % 4 === 0 || z % 4 === 0)) return B.MOSAIC;
+    if (k === 1 && (x + z) % 6 === 0) return B.MOSAIC;
+    return B.DARKSTONE;
+  }
+  // 天花：大厅/玄宫镶金环
+  if (y === y2 + 1) {
+    if (k === 0 && y2 >= 83) {
+      if (x >= cx - 1 && x <= cx + 1 && z >= cz - 1 && z <= cz + 1) return B.WATER;
+      if (Math.abs(x - cx) === 2 || Math.abs(z - cz) === 2) return B.MARBLE;
+    }
+    if (k >= 3 && (Math.abs(x - cx) % 6 === 0 || Math.abs(z - cz) % 6 === 0)) return B.GOLDBLOCK;
+    return B.DARKSTONE;
+  }
+
+  const wallPos = x === x1 - 1 || x === x2 + 1 || z === z1 - 1 || z === z2 + 1;
+  if (wallPos) {
+    const along = (x === x1 - 1 || x === x2 + 1) ? z : x;
+    const eye = y1 + 2;
+    // 壁灯：加密到每 5 格一盏（更亮），嵌墙不占净空
+    if (y === eye && along % 5 === 0) return B.TORCH;
+    if (y === eye + 1 && along % 5 === 0) return B.GOLDBLOCK;
+    // 主题墙面：雕塑厅成排立像壁龛（从地面起连续）/ 图腾室兽面 / 藏宝室金壁
+    if (theme === 3 && along % 6 === 2) {
+      if (y >= y1 + 1 && y <= y1 + 8) {
+        if (y <= y1 + 2) return B.GOLDBLOCK;           // 基座落地，绝不悬空
+        if (y === y1 + 8) return B.CRYSTAL;             // 冠顶水晶
+        if (y === y1 + 7) return B.JADE;
+        if (y === y1 + 5) return B.PAINTED;
+        return B.MARBLE;
+      }
+    }
+    // 列柱殿：墙面仿柱壁龛，白玉柱身+金环，从地面连续升起
+    if ((theme === 1 || theme === 5) && along % 5 === 2 && y >= y1 + 1 && y <= y1 + 12) {
+      if (y <= y1 + 2) return B.GOLDBLOCK;
+      if ((y - y1) % 5 === 0) return B.PAINTED;
+      return B.MARBLE;
+    }
+    if (theme === 2 && y >= y1 + 1 && y <= y1 + 7 && along % 5 === 1) return y <= y1 + 2 ? B.GOLDBLOCK : (y % 2 ? B.MURAL : B.LAPIS);
+    if (theme === 4 && y >= y1 + 1 && y <= y1 + 5 && along % 3 === 0) return B.GOLDBLOCK;
+    if (y === y1 + 3 && (along + (k >= 3 ? 1 : 0)) % 5 === 0) return B.MURAL;
+    if (y === y1 + 1 && k >= 3 && along % 3 === 0) return B.LAPIS;
+    return B.DARKSTONE;
+  }
+  // 井壁夜明珠引路：加密（每 8 格），更亮
+  if (k === 0 && y % 8 === 4 && (x * 3 + z * 7) % 13 === 0) return B.SEA_LANTERN;
+  return B.DARKSTONE;
+}
+
+function palaceBlock(x, y, z, b) {
+  const P = PALACE, dx = x - P.cx, dz = z - P.cz;
+
+  // ① 深海盆地：圆形海域挖到 base，上方灌满海水
+  if (dx * dx + dz * dz <= P.basinR2) {
+    if (y === P.base) b = B.SAND;
+    else if (y > P.base && y <= SEA) b = B.WATER;
+  }
+
+  // ② 废弃水井入口：海床上的破败石井（带残缺井圈、荒草、幽深水面）
+  const well = abandonedWell(x, y, z, b);
+  if (well !== null) return well;
+
+  // ③ 深海地宫
+  const deep = deepTombBlock(x, y, z, b);
+  if (deep !== null) return deep;
+
+  return b;
+}
+
+/* 废弃水井：宫殿已拆除，海床上只留这座通往地宫的残井。
+   3×3 井口灌水可下潜；井圈用玄石/裂纹石砌成，残缺处露出荒草与藤壶。 */
+function abandonedWell(x, y, z, b) {
+  const WX = 48, WZ = 201;          // 井心
+  const dx = x - WX, dz = z - WZ;
+  const adx = Math.abs(dx), adz = Math.abs(dz);
+  if (adx > 5 || adz > 5 || y < 82 || y > 88) return null;
+
+  // 井口内腔：3×3，灌满海水直达竖井
+  if (adx <= 1 && adz <= 1) {
+    if (y >= 83 && y <= 85) return B.WATER;
+    return null;
+  }
+  // 井圈：外沿 5×5（去掉四角），环形石砌，高度 base+1 ~ base+3
+  const ring = adx <= 2 && adz <= 2 && !(adx === 2 && adz === 2);
+  if (ring && y >= 85 && y <= 87) {
+    const h = y - 85;                                  // 0 底 1 中 2 顶
+    const broken = hash2(x * 7 + 3, z * 11 - 5) < 0.14;     // 确定性残缺
+    if (broken && h === 2) return B.AIR;                    // 井沿缺口
+    if (h === 0) return B.COBBLE;
+    if (h === 1) return hash2(x, z) < 0.25 ? B.GRAVEL : B.COBBLE;
+    return (adx === 2 || adz === 2) ? B.MARBLE : B.COBBLE;  // 浅色井沿，井口清晰
+  }
+  // 井沿荒草 / 藤壶：静水里的海草点缀（只在井台外缘）
+  if (adx >= 3 && adx <= 5 && adz <= 4 && y === 85 && hash2(x * 13, z * 17) < 0.18) return B.CORAL;
+  // 井台基底：一圈铺石，压在海床上
+  if (adx <= 5 && adz <= 5 && y === 84) return (adx + adz) % 2 === 0 ? B.COBBLE : B.GRAVEL;
+  return null;
+}
+
+
+/* ══════════════════ 3. 物品 / 方块表与程序化纹理图集 ══════════════════ */
+const I = { STICK: 256, COAL: 257, RAW_IRON: 258, RAW_GOLD: 259, IRON_INGOT: 260, GOLD_INGOT: 261, DIAMOND: 262, FLINT: 263, FEATHER: 264, STRING: 265, BOW: 266, ARROW: 267,
+  W_PICK: 270, W_AXE: 271, W_SHOVEL: 272, W_SWORD: 273, S_PICK: 274, S_AXE: 275, S_SHOVEL: 276, S_SWORD: 277,
+  I_PICK: 278, I_AXE: 279, I_SHOVEL: 280, I_SWORD: 281, D_PICK: 282, D_AXE: 283, D_SHOVEL: 284, D_SWORD: 285,
+  GAPPLE: 290, PORK: 291, PORK_C: 292, BEEF: 293, STEAK: 294, CHICKEN: 295, CHICKEN_C: 296, MUTTON: 297, MUTTON_C: 298, APPLE: 299 };
+
+const TILE = 16, PAD = 16, CELL = 48, COLS = 10, ATLAS = 512;
+const atlasCanvas = document.createElement('canvas');
+atlasCanvas.width = atlasCanvas.height = ATLAS;
+const actx = atlasCanvas.getContext('2d');
+const T = {};      // 纹理名 → 序号
+const UV = [];     // 序号 → {u0,v0,u1,v1}
+
+function px(ctx, x, y, c) { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1); }
+function speckle(ctx, r, pal) {
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) px(ctx, x, y, pal[(r() * pal.length) | 0]);
+}
+function line(ctx, x0, y0, x1, y1, c, w = 1) {
+  const n = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(lerp(x0, x1, i / n)), y = Math.round(lerp(y0, y1, i / n));
+    for (let dy = 0; dy < w; dy++) for (let dx = 0; dx < w; dx++) px(ctx, x + dx, y + dy, c);
+  }
+}
+function blob(ctx, cx, cy, rx, ry, cols, r) {
+  for (let y = -Math.ceil(ry); y <= Math.ceil(ry); y++) for (let x = -Math.ceil(rx); x <= Math.ceil(rx); x++) {
+    if ((x * x) / (rx * rx) + (y * y) / (ry * ry) > 1) continue;
+    px(ctx, cx + x, cy + y, cols[(r() * cols.length) | 0]);
+  }
+}
+function lump(ctx, r, cols, edge, hi) {
+  blob(ctx, 8, 8, 5.6, 4.6, [edge], r);
+  blob(ctx, 8, 8, 4.6, 3.6, cols, r);
+  px(ctx, 6, 6, hi); px(ctx, 7, 6, hi); px(ctx, 6, 7, hi);
+}
+function mapTile(ctx, rows, pal) {
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const c = pal[row[x]]; if (c) px(ctx, x, y, c); } });
+}
+function cracks(ctx, r, color, n) {
+  for (let i = 0; i < n; i++) {
+    let x = (r() * 16) | 0, y = (r() * 16) | 0;
+    const len = 2 + ((r() * 4) | 0);
+    for (let k = 0; k < len; k++) {
+      px(ctx, x & 15, y & 15, color);
+      if (r() < 0.5) x++; else y++;
+    }
+  }
+}
+function orePainter(clr, hi, lo) {
+  return (ctx, r) => {
+    speckle(ctx, r, PAL.stone);
+    cracks(ctx, r, '#5f5f5f', 5);
+    for (let i = 0; i < 4; i++) {
+      const x = 1 + ((r() * 12) | 0), y = 1 + ((r() * 12) | 0);
+      px(ctx, x, y, clr); px(ctx, x + 1, y, clr); px(ctx, x, y + 1, clr);
+      if (r() < 0.6) px(ctx, x + 1, y + 1, lo);
+      px(ctx, x + 1, y - 1, hi); if (r() < 0.5) px(ctx, x + 2, y, hi);
+    }
+  };
+}
+function flowerPainter(petal, core) {
+  return (ctx) => {
+    for (let y = 6; y < 16; y++) px(ctx, 7, y, '#3f7f26');
+    px(ctx, 6, 11, '#4c9a2e'); px(ctx, 5, 10, '#4c9a2e'); px(ctx, 8, 9, '#4c9a2e'); px(ctx, 9, 8, '#4c9a2e');
+    for (let y = 0; y < 7; y++) for (let x = 4; x < 11; x++) {
+      if (Math.hypot(x - 7, y - 3) < 3.3) px(ctx, x, y, petal);
+    }
+    px(ctx, 6, 1, core === '#1e1e1e' ? '#e8564e' : '#fff07a'); px(ctx, 5, 2, core === '#1e1e1e' ? '#e8564e' : '#fff07a');
+    px(ctx, 7, 3, core);
+  };
+}
+function appleShape(ctx, base, hi, lo) {
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+    const inside = Math.hypot(x - 5.6, y - 9.6) < 5 || Math.hypot(x - 10.4, y - 9.6) < 5;
+    if (!inside || (x >= 7 && x <= 8 && y < 7)) continue;
+    px(ctx, x, y, x + y < 10 ? hi : x + y > 24 ? lo : base);
+  }
+  px(ctx, 8, 4, '#5b3a1a'); px(ctx, 8, 5, '#5b3a1a'); px(ctx, 8, 6, '#5b3a1a');
+  px(ctx, 9, 4, '#4c9a2d'); px(ctx, 10, 4, '#4c9a2d'); px(ctx, 10, 3, '#63b33a'); px(ctx, 11, 3, '#63b33a');
+}
+function paintPlanks(ctx, r) {
+  const boards = ['#b8945a', '#b08c52', '#c09860', '#aa864c'];
+  for (let by = 0; by < 4; by++) {
+    const base = boards[(by * 3 + 1) % 4];
+    for (let y = by * 4; y < by * 4 + 4; y++) for (let x = 0; x < TILE; x++) {
+      let c = r() < 0.3 ? boards[(r() * 4) | 0] : base;
+      if (y === by * 4 + 3) c = '#6a4a22';
+      else if (x === (by % 2 ? 4 : 11)) c = '#7a5628';
+      px(ctx, x, y, c);
+    }
+  }
+}
+function paintBricks(ctx, r) {
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+    const gap = y % 4 === 3 || ((x + (((y / 4) | 0) % 2 ? 4 : 0)) % 8 === 7);
+    px(ctx, x, y, gap ? '#3a3a3a' : ['#7c7c7c', '#727272', '#848484'][(r() * 3) | 0]);
+  }
+}
+function meatPainter(base, stripe, edge) {
+  return (ctx, r) => {
+    blob(ctx, 8, 8, 5.6, 4.6, [edge], r);
+    blob(ctx, 8, 8, 4.6, 3.6, [base, base, base, stripe], r);
+    line(ctx, 5, 9, 10, 6, stripe);
+    line(ctx, 7, 11, 12, 8, stripe);
+  };
+}
+
+function defineTile(name, painter) {
+  const index = Object.keys(T).length;
+  const c = document.createElement('canvas');
+  c.width = c.height = TILE;
+  painter(c.getContext('2d'), mulberry32(strHash(name)));
+  const col = index % COLS, row = (index / COLS) | 0;
+  // 3×3 复制填充：给 mipmap 留出边缘，避免图集串色
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    actx.drawImage(c, col * CELL + PAD + dx * TILE, row * CELL + PAD + dy * TILE);
+  }
+  T[name] = index;
+  const x0 = col * CELL + PAD, y0 = row * CELL + PAD;
+  UV[index] = { u0: x0 / ATLAS, u1: (x0 + TILE) / ATLAS, v1: 1 - y0 / ATLAS, v0: 1 - (y0 + TILE) / ATLAS };
+  return index;
+}
+
+const PAL = {
+  stone: ['#7d7d7d', '#858585', '#8c8c8c', '#737373', '#6b6b6b'],
+  dirt: ['#8a6244', '#7d573c', '#946a49', '#704d35', '#86603f'],
+  grass: ['#62a83f', '#5a9c39', '#6cb347', '#529233', '#67ad43'],
+  sand: ['#d1c58c', '#d9cd97', '#c8bc83', '#d5c992', '#c2b67c'],
+  snow: ['#f3fafa', '#e9f3f3', '#f8ffff', '#e2eded'],
+  leaves: ['#2d6b1c', '#357a23', '#3f8a2a', '#275d17', '#448f2f'],
+};
+
+/* ---- 自然方块 ---- */
+defineTile('stone', (ctx, r) => { speckle(ctx, r, PAL.stone); cracks(ctx, r, '#5f5f5f', 6); });
+defineTile('dirt', (ctx, r) => { speckle(ctx, r, PAL.dirt); cracks(ctx, r, '#5c4029', 4); });
+defineTile('grass_top', (ctx, r) => speckle(ctx, r, PAL.grass));
+defineTile('grass_side', (ctx, r) => {
+  speckle(ctx, r, PAL.dirt);
+  for (let x = 0; x < TILE; x++) {
+    const depth = 2 + ((r() * 3) | 0);
+    for (let y = 0; y < depth; y++) px(ctx, x, y, PAL.grass[(r() * 5) | 0]);
+    if (r() < 0.6) px(ctx, x, depth, '#4a7d2e');
+  }
+});
+defineTile('sand', (ctx, r) => speckle(ctx, r, PAL.sand));
+defineTile('gravel', (ctx, r) => {
+  speckle(ctx, r, ['#8a8580', '#6f6a64', '#a09a92', '#7c7670', '#5e5954']);
+  for (let i = 0; i < 7; i++) { const x = (r() * 15) | 0, y = (r() * 15) | 0; px(ctx, x, y, '#4a4642'); px(ctx, x + 1, y, '#b4aea6'); }
+});
+defineTile('log_side', (ctx, r) => {
+  const bark = ['#6b5233', '#5f482b', '#75593a'];
+  for (let x = 0; x < TILE; x++) {
+    const base = bark[(x * 7 + 3) % 3], groove = hash2(x, 91) < 0.34;
+    for (let y = 0; y < TILE; y++) {
+      let c = base;
+      if (r() < 0.22) c = bark[(r() * 3) | 0];
+      if (groove && r() < 0.72) c = '#4a3721';
+      px(ctx, x, y, c);
+    }
+  }
+});
+defineTile('log_top', (ctx, r) => {
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    let c;
+    if (d > 6.5) c = PAL.dirt[(r() * 5) | 0];
+    else c = ((d * 1.25) | 0) % 2 ? '#b8945a' : '#a5824a';
+    if (r() < 0.15) c = '#c9a66a';
+    px(ctx, x, y, c);
+  }
+});
+defineTile('leaves', (ctx, r) => {
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+    if (r() < 0.13) continue;
+    px(ctx, x, y, PAL.leaves[(r() * 5) | 0]);
+  }
+});
+defineTile('snow', (ctx, r) => speckle(ctx, r, PAL.snow));
+defineTile('snow_side', (ctx, r) => {
+  speckle(ctx, r, PAL.dirt);
+  for (let x = 0; x < TILE; x++) {
+    const depth = 3 + ((r() * 2) | 0);
+    for (let y = 0; y < depth; y++) px(ctx, x, y, PAL.snow[(r() * 4) | 0]);
+  }
+});
+defineTile('bedrock', (ctx, r) => speckle(ctx, r, ['#565656', '#2f2f2f', '#787878', '#1e1e1e', '#444444']));
+defineTile('water', (ctx, r) => speckle(ctx, r, ['#2d5fd0', '#2a5ac8', '#3266d8', '#2b5ecc']));
+defineTile('lava', (ctx, r) => speckle(ctx, r, ['#ff6a12', '#ff8a1e', '#ffc02e', '#e8480a', '#ff9a26']));
+defineTile('coal_ore', orePainter('#2b2b2b', '#4a4a4a', '#151515'));
+defineTile('iron_ore', orePainter('#d8af93', '#efd0b8', '#b08a6c'));
+defineTile('gold_ore', orePainter('#f0d24a', '#fbee9a', '#c9a422'));
+defineTile('diamond_ore', orePainter('#5fd8e6', '#b4f6fb', '#2fa5b8'));
+defineTile('tallgrass', (ctx, r) => {
+  for (let i = 0; i < 9; i++) {
+    const x0 = 1 + ((r() * 14) | 0), h = 5 + ((r() * 9) | 0), lean = r() < 0.5 ? -1 : 1;
+    const c = PAL.grass[(r() * 5) | 0];
+    for (let k = 0; k < h; k++) {
+      const x = clamp(x0 + (k > h * 0.6 ? lean : 0), 0, 15);
+      px(ctx, x, 15 - k, k > h - 3 ? '#7cc453' : c);
+    }
+  }
+});
+defineTile('poppy', flowerPainter('#c8271f', '#1e1e1e'));
+defineTile('dandelion', flowerPainter('#f2d21f', '#f2d21f'));
+defineTile('cobweb', (ctx) => {
+  ctx.strokeStyle = 'rgba(245,245,245,0.95)'; ctx.lineWidth = 1.4;
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(8, 8); ctx.lineTo(8 + Math.cos(a) * 11, 8 + Math.sin(a) * 11); ctx.stroke(); }
+  for (const rad of [3.5, 7]) { ctx.beginPath(); ctx.arc(8, 8, rad, 0, Math.PI * 2); ctx.stroke(); }
+});
+defineTile('apple', (ctx) => appleShape(ctx, '#d3211d', '#f0665c', '#9c1512'));
+defineTile('gapple', (ctx) => appleShape(ctx, '#f0c021', '#fff08a', '#b8860b'));
+
+/* ---- 加工方块 ---- */
+defineTile('planks', paintPlanks);
+defineTile('cobble', (ctx, r) => {
+  speckle(ctx, r, ['#4e4e4e', '#565656', '#464646']);
+  for (let i = 0; i < 9; i++) {
+    const cx = (i % 3) * 5 + 2 + ((r() * 3) | 0), cy = ((i / 3) | 0) * 5 + 2 + ((r() * 3) | 0), rad = 1.6 + r() * 1.2;
+    const c = ['#8c8c8c', '#7e7e7e', '#969696', '#747474'][(r() * 4) | 0];
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+      if (x * x + y * y <= rad * rad) px(ctx, (cx + x) & 15, (cy + y) & 15, c);
+    }
+    px(ctx, (cx - 1) & 15, (cy - 1) & 15, '#b4b4b4');
+  }
+});
+defineTile('table_top', (ctx, r) => {
+  paintPlanks(ctx, r);
+  ctx.fillStyle = '#5a3c18';
+  for (let i = 0; i <= 15; i += 5) { ctx.fillRect(0, Math.min(i, 15), 16, 1); ctx.fillRect(Math.min(i, 15), 0, 1, 16); }
+  ctx.fillStyle = '#3a260c'; ctx.fillRect(0, 0, 16, 1); ctx.fillRect(0, 0, 1, 16);
+});
+defineTile('table_side', (ctx, r) => {
+  paintPlanks(ctx, r);
+  ctx.fillStyle = '#3a3a3a'; ctx.fillRect(2, 3, 6, 2); ctx.fillRect(7, 5, 1, 5);      // 锯
+  ctx.fillStyle = '#8a8a8a'; ctx.fillRect(10, 3, 4, 2); ctx.fillStyle = '#6a4a22'; ctx.fillRect(11, 5, 1, 6);   // 锤
+});
+defineTile('furnace_front', (ctx, r) => {
+  paintBricks(ctx, r);
+  ctx.fillStyle = '#161616'; ctx.fillRect(4, 8, 8, 6);
+  for (let x = 5; x < 11; x++) { px(ctx, x, 13, '#ff7a1e'); if (hash2(x, 5) < 0.6) px(ctx, x, 12, '#ffb02e'); }
+  px(ctx, 7, 11, '#ffd84a'); px(ctx, 8, 11, '#ffd84a');
+});
+defineTile('furnace_top', (ctx, r) => speckle(ctx, r, ['#767676', '#6e6e6e', '#7e7e7e', '#686868']));
+defineTile('glass', (ctx) => {
+  ctx.fillStyle = '#e6f6fc';
+  ctx.fillRect(0, 0, 16, 1); ctx.fillRect(0, 15, 16, 1); ctx.fillRect(0, 0, 1, 16); ctx.fillRect(15, 0, 1, 16);
+  ctx.fillStyle = 'rgba(236,250,255,0.85)';
+  for (let i = 0; i < 5; i++) ctx.fillRect(9 + i, 2 + i, 1, 1);
+  ctx.fillStyle = 'rgba(236,250,255,0.7)';
+  for (let i = 0; i < 3; i++) ctx.fillRect(12 + i, 2 + i, 1, 1);
+  ctx.fillRect(2, 2, 1, 1); ctx.fillRect(3, 3, 1, 1); ctx.fillRect(2, 3, 1, 1);
+});
+
+/* ---- 物品图标（16×16 像素画） ---- */
+defineTile('stick', (ctx) => { line(ctx, 3, 12, 11, 4, '#8a5a2b', 2); line(ctx, 4, 12, 12, 5, '#5e3a16'); });
+defineTile('coal', (ctx, r) => lump(ctx, r, ['#2a2a2a', '#333333', '#222222'], '#111111', '#5a5a5a'));
+defineTile('raw_iron', (ctx, r) => { lump(ctx, r, ['#d8b092', '#cfa284', '#e0bca0'], '#8a6a52', '#f0d6c0'); px(ctx, 9, 7, '#e08a4a'); px(ctx, 6, 9, '#e08a4a'); });
+defineTile('raw_gold', (ctx, r) => lump(ctx, r, ['#f0c84a', '#e8b83a', '#f8d866'], '#9a7410', '#fff4a8'));
+defineTile('flint', (ctx, r) => { lump(ctx, r, ['#3b3b40', '#46464c', '#323236'], '#1e1e22', '#62626a'); px(ctx, 11, 11, '#1e1e22'); px(ctx, 12, 12, '#1e1e22'); });
+function ingotPainter(top, front, side) {
+  return (ctx) => {
+    for (let i = 0; i < 4; i++) for (let x = 2 + i; x <= 11 + i; x++) px(ctx, x, 5 + i, top);
+    for (let y = 9; y <= 12; y++) for (let x = 6; x <= 15; x++) px(ctx, x, y, y === 12 ? side : front);
+    for (let i = 0; i < 4; i++) { px(ctx, 2 + i, 5 + i, side); px(ctx, 6 + i, 9 + i, side); }
+  };
+}
+defineTile('iron_ingot', ingotPainter('#f2f2f2', '#c4c4c4', '#8e8e8e'));
+defineTile('gold_ingot', ingotPainter('#fff08a', '#f0c021', '#b8860b'));
+defineTile('diamond', (ctx) => {
+  const w = [5, 7, 9, 11, 9, 7, 5, 3];
+  w.forEach((ww, i) => { for (let x = 8 - ww / 2; x < 8 + ww / 2; x++) px(ctx, Math.round(x), 3 + i, i < 3 ? '#8ff0fa' : '#4fd0e2'); });
+  px(ctx, 6, 4, '#e8feff'); px(ctx, 7, 5, '#e8feff'); px(ctx, 5, 5, '#c8fbff'); px(ctx, 10, 8, '#2fa5b8'); px(ctx, 9, 9, '#2fa5b8');
+});
+defineTile('feather', (ctx) => {
+  for (let i = 0; i < 10; i++) { const x = 4 + i, y = 13 - i; line(ctx, x, y, x + 3 - (i > 6 ? i - 6 : 0), y, '#f4f4f4'); px(ctx, x + 1, y + 1, '#d0d0d0'); }
+  line(ctx, 3, 14, 6, 11, '#a8a8a8');
+});
+defineTile('string', (ctx) => {
+  [[3, 12, 6, 9], [6, 9, 4, 6], [4, 6, 9, 3], [9, 3, 11, 6], [11, 6, 12, 11]].forEach(([a, b, c, d]) => line(ctx, a, b, c, d, '#f4f4f4'));
+  line(ctx, 3, 13, 6, 10, '#c0c0c0');
+});
+defineTile('bow', (ctx) => {
+  for (let y = 2; y <= 13; y++) {
+    const t = (y - 7.5) / 5.5, x = Math.round(10.5 - 6.5 * t * t);
+    px(ctx, x, y, '#7a4e22'); px(ctx, x - 1, y, '#9a6a32');
+  }
+  line(ctx, 4, 2, 4, 13, '#f4f4f4');
+});
+defineTile('arrow', (ctx) => {
+  line(ctx, 4, 12, 11, 5, '#9a6a32', 2);
+  line(ctx, 11, 4, 13, 3, '#d8d8d8', 2); px(ctx, 12, 5, '#b0b0b0'); px(ctx, 13, 4, '#b0b0b0');
+  line(ctx, 2, 14, 4, 12, '#f4f4f4', 2); line(ctx, 4, 14, 5, 13, '#f4f4f4'); px(ctx, 2, 12, '#f4f4f4'); px(ctx, 3, 11, '#f4f4f4');
+});
+defineTile('torch', (ctx) => {
+  ctx.fillStyle = '#8a5a2b'; ctx.fillRect(7, 5, 2, 10);
+  px(ctx, 8, 7, '#5e3a16'); px(ctx, 8, 10, '#5e3a16');
+  ctx.fillStyle = '#ffd84a'; ctx.fillRect(6, 2, 4, 3);
+  ctx.fillStyle = '#ff8a1e'; ctx.fillRect(6, 4, 4, 1);
+  px(ctx, 7, 2, '#fff6c0');
+});
+defineTile('pork', meatPainter('#f2a0a8', '#fbd0d4', '#b8606a'));
+defineTile('pork_c', meatPainter('#c88a5a', '#e8b88a', '#7a4a2a'));
+defineTile('beef', meatPainter('#c8383f', '#e86a6a', '#7a1a1e'));
+defineTile('steak', meatPainter('#8a5432', '#b07a4c', '#4a2a14'));
+defineTile('chicken', meatPainter('#f4c8b8', '#fde8e0', '#b88070'));
+defineTile('chicken_c', meatPainter('#c89050', '#e8b878', '#7a4a20'));
+defineTile('mutton', meatPainter('#d85858', '#f09090', '#8a2828'));
+defineTile('mutton_c', meatPainter('#a8683a', '#cc9058', '#5a3218'));
+
+/* ---- 工具与武器：同一模板换四种材质 ---- */
+const TOOL_PAL = [null,
+  { H: '#a07a45', h: '#7a5a30', S: '#8a5a2b', s: '#5e3a16' },
+  { H: '#9a9a9a', h: '#6c6c6c', S: '#8a5a2b', s: '#5e3a16' },
+  { H: '#ececec', h: '#a8a8a8', S: '#8a5a2b', s: '#5e3a16' },
+  { H: '#5fe0ee', h: '#2fa5b8', S: '#8a5a2b', s: '#5e3a16' }];
+const TOOL_MAPS = {
+  pick: ['......HHHHHH....', '....HHhhhhhHHH..', '...Hhh.....hhhH.', '..Hh........ShH.', '.Hh........SS.hH', '.H........SSs..H', '.........SSs....', '........SSs.....',
+    '.......SSs......', '......SSs.......', '.....SSs........', '...SSss.........', '..SSs...........', '.SSs............', 'SSs.............', 'Ss..............'],
+  axe: ['.....HHHH.......', '....HhhhHH......', '....Hh..ShH.....', '....Hh.SShH.....', '....HhSSs.......', '.....SSs........', '....SSs.........', '...SSs..........',
+    '..SSs...........', '.SSs............', 'SSs.............', 'Ss..............', '................', '................', '................', '................'],
+  shovel: ['........HHH.....', '.......HhhhH....', '.......HhhhH....', '........ShH.....', '........SSs.....', '.......SSs......', '......SSs.......', '.....SSs........',
+    '....SSs.........', '...SSs..........', '..SSs...........', '.SSs............', 'SSs.............', 'Ss..............', '................', '................'],
+  sword: ['............HH..', '...........HhhH.', '..........HhhH..', '.........HhhH...', '........HhhH....', '.......HhhH.....', '......HhhH......', '..S...HhhH......',
+    '..SS..HhhH......', '...SS.Hhh.......', '....SSSSs.......', '...SSs.SS.......', '..SSs...Ss......', '.SSs............', 'SSs.............', 'Ss..............'],
+};
+for (const kind of Object.keys(TOOL_MAPS)) for (let t = 1; t <= 4; t++) defineTile(kind + t, (ctx) => mapTile(ctx, TOOL_MAPS[kind], TOOL_PAL[t]));
+
+/* ---- 挖掘裂纹 ---- */
+for (let s = 0; s < 5; s++) {
+  defineTile('crack' + s, (ctx, r) => {
+    for (let i = 0; i < 5 + s * 3; i++) {
+      let x = 8, y = 8, ang = r() * Math.PI * 2;
+      const len = 2 + s * 1.6 + r() * 2;
+      for (let k = 0; k < len; k += 0.6) {
+        x += Math.cos(ang); y += Math.sin(ang); ang += (r() - 0.5) * 0.9;
+        const xi = x | 0, yi = y | 0;
+        if (xi >= 0 && xi < 16 && yi >= 0 && yi < 16) px(ctx, xi, yi, `rgba(12,10,10,${0.4 + s * 0.1})`);
+      }
+    }
+  });
+}
+
+/* ---- 海底宫殿方块纹理 ---- */
+defineTile('prism', (ctx, r) => {
+  speckle(ctx, r, ['#2e6e79', '#347983', '#2a6570', '#3d8791', '#265d68']);
+  for (const y of [0, 5, 10, 15]) for (let x = 0; x < 16; x++) px(ctx, x, y, '#1c4d57');
+  for (let y = 0; y < 16; y++) px(ctx, y < 8 ? 7 : 15, y, '#1c4d57');
+  line(ctx, 1, 2, 6, 2, '#57a8b2'); line(ctx, 9, 7, 14, 7, '#57a8b2'); line(ctx, 1, 12, 6, 12, '#57a8b2');
+});
+defineTile('sea_lantern', (ctx, r) => {
+  speckle(ctx, r, ['#bff6f0', '#8fe8e0', '#d8fffb', '#7fdcd6']);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+    if (d < 5.2) px(ctx, x, y, d < 2.6 ? '#ffffff' : '#a8f5ef');
+  }
+  px(ctx, 7, 5, '#ffffff'); px(ctx, 8, 9, '#ffffff');
+});
+defineTile('goldblock', (ctx, r) => {
+  speckle(ctx, r, ['#e0b436', '#f2cf5a', '#c99a26', '#ffdf7a']);
+  for (const y of [0, 5, 10, 15]) for (let x = 0; x < 16; x++) px(ctx, x, y, '#a8791a');
+  for (let y = 0; y < 16; y++) px(ctx, y < 8 ? 7 : 15, y, '#a8791a');
+  px(ctx, 3, 3, '#fff3b0'); px(ctx, 11, 8, '#fff3b0'); px(ctx, 4, 12, '#fff3b0');
+});
+defineTile('coral', (ctx) => {
+  line(ctx, 8, 15, 8, 7, '#e8789a', 2);
+  line(ctx, 8, 11, 4, 7, '#f091ad', 2); line(ctx, 8, 10, 12, 6, '#f091ad', 2);
+  line(ctx, 4, 7, 3, 4, '#ffb3c8'); line(ctx, 12, 6, 13, 3, '#ffb3c8');
+  line(ctx, 8, 7, 7, 3, '#d85f85'); line(ctx, 8, 8, 10, 4, '#d85f85');
+});
+/* ---- 大宫殿装饰材质：汉白玉 / 玄石 / 浮雕 / 彩绘 / 马赛克 / 水晶 / 青金石 / 翡翠 ---- */
+defineTile('marble', (ctx, r) => {
+  speckle(ctx, r, ['#f2f0e6', '#e8e6d8', '#f7f5ec', '#dedccb']);
+  for (let i = 0; i < 5; i++) {
+    let x = (r() * 16) | 0;
+    for (let y = 0; y < 16; y++) { px(ctx, x, y, '#c9b98a'); x = Math.max(0, Math.min(15, x + ((r() * 3) | 0) - 1)); }
+  }
+  px(ctx, 3, 3, '#fffdf4'); px(ctx, 12, 10, '#fffdf4');
+});
+defineTile('darkstone', (ctx, r) => {
+  speckle(ctx, r, ['#1e1826', '#241c2c', '#17131f', '#2b2133']);
+  for (const y of [0, 7, 15]) for (let x = 0; x < 16; x++) px(ctx, x, y, '#100c16');
+  for (let y = 0; y < 16; y++) px(ctx, y < 8 ? 6 : 14, y, '#2f2438');
+  line(ctx, 2, 3, 6, 6, '#4a2638'); line(ctx, 10, 9, 14, 12, '#4a2638');
+});
+defineTile('mural', (ctx) => {
+  speckle(ctx, () => 0.5, ['#2a6e79', '#2f7a84']);
+  for (let x = 0; x < 16; x++) { px(ctx, x, 0, '#d4a52c'); px(ctx, x, 15, '#d4a52c'); }
+  for (let y = 0; y < 16; y++) { px(ctx, 0, y, '#d4a52c'); px(ctx, 15, y, '#d4a52c'); }
+  for (let y = 3; y <= 12; y++) px(ctx, 8, y, '#f2d35a');
+  for (let x = 6; x <= 10; x++) px(ctx, x, 4, '#ffe89a');
+  for (let x = 5; x <= 11; x++) px(ctx, x, 5, '#f2d35a');
+  px(ctx, 7, 3, '#7fe3d8'); px(ctx, 9, 3, '#7fe3d8');
+  line(ctx, 5, 8, 3, 11, '#f2d35a'); line(ctx, 11, 8, 13, 11, '#f2d35a');
+  line(ctx, 6, 12, 5, 14, '#f2d35a'); line(ctx, 10, 12, 11, 14, '#f2d35a');
+  px(ctx, 2, 2, '#ff8fb0'); px(ctx, 13, 2, '#ff8fb0');
+});
+defineTile('painted', (ctx) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    let c = (x % 6) < 3 ? '#a3282a' : '#1d6e73';
+    if (y % 6 === 0 || y % 6 === 1) c = '#d4a52c';
+    if ((x % 6 === 2 || x % 6 === 5) && y % 6 >= 2 && y % 6 <= 4) c = '#f0d47a';
+    px(ctx, x, y, c);
+  }
+  for (let x = 0; x < 16; x++) px(ctx, x, 0, '#f2cf5a');
+});
+defineTile('mosaic', (ctx) => {
+  const cols = ['#2e7d84', '#d4a52c', '#1b4e63', '#8e2f4a', '#e8e0c8', '#3ba598'];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const cx = (x / 4) | 0, cy = (y / 4) | 0;
+    px(ctx, x, y, ((cx + cy) % 2 === 0) ? cols[(cx + cy) % cols.length] : cols[(cx * 2 + cy + 1) % cols.length]);
+  }
+  for (let d = 0; d < 5; d++) { px(ctx, 8 - d, 8 + d, '#ffe89a'); px(ctx, 8 + d, 8 + d, '#ffe89a'); px(ctx, 8 - d, 8 - d, '#ffe89a'); px(ctx, 8 + d, 8 - d, '#ffe89a'); }
+  for (let x = 0; x < 16; x++) { px(ctx, x, 0, '#f2cf5a'); px(ctx, x, 15, '#f2cf5a'); }
+  for (let y = 0; y < 16; y++) { px(ctx, 0, y, '#f2cf5a'); px(ctx, 15, y, '#f2cf5a'); }
+});
+defineTile('crystal', (ctx, r) => {
+  speckle(ctx, r, ['#2a1a4a', '#3a2260', '#1e1238']);
+  for (let i = 0; i < 6; i++) {
+    const x = (2 + i * 2.4) | 0, h = 6 + ((r() * 7) | 0);
+    for (let y = 0; y < h; y++) { px(ctx, x, 15 - y, '#a06ce8'); if (y < 3) px(ctx, x + 1, 15 - y, '#d8b0ff'); }
+  }
+  px(ctx, 4, 5, '#ffffff'); px(ctx, 10, 3, '#f0e0ff');
+});
+defineTile('lapis', (ctx, r) => {
+  speckle(ctx, r, ['#163a7a', '#1c468c', '#0f2c63', '#2554a0']);
+  for (let i = 0; i < 14; i++) px(ctx, (r() * 16) | 0, (r() * 16) | 0, '#e8c44a');
+  for (const y of [0, 15]) for (let x = 0; x < 16; x++) px(ctx, x, y, '#0d2350');
+});
+defineTile('jade', (ctx, r) => {
+  speckle(ctx, r, ['#2a9e6e', '#35b07a', '#238b5e', '#43bd88']);
+  for (let i = 0; i < 5; i++) { const y = (r() * 16) | 0; line(ctx, 0, y, 15, y + ((r() * 5) | 0) - 2, '#1a6e48'); }
+  px(ctx, 4, 4, '#a8f0c8'); px(ctx, 11, 10, '#a8f0c8');
+});
+
+/* ══════════════════ 4. 方块 / 物品注册表 ══════════════════ */
+const ITEMS = [], BLOCKS = [];
+function defItem(id, name, opt = {}) {
+  ITEMS[id] = Object.assign({ id, name, stack: 64, tile: null, flat: false, food: 0, heal: 0, tool: null, bow: false }, opt);
+}
+// hard：徒手基准硬度（秒的量纲）；tool：对应的工具类型；minTier：掉落物品所需的最低工具等级（1 木 2 石 3 铁）
+function def(id, name, opt = {}) {
+  BLOCKS[id] = Object.assign({ name, solid: true, opaque: true, cross: false, cutout: false, cullSame: false, hard: 0.5, tool: null, minTier: 0, fluid: null, torch: false, use: null, floor: false }, opt);
+  if (!opt.noItem) defItem(id, name, { block: id, flat: !!BLOCKS[id].cross || !!BLOCKS[id].torch });
+}
+const item = (id, name, tile, opt = {}) => defItem(id, name, Object.assign({ tile: T[tile], flat: true }, opt));
+
+def(B.GRASS, '草方块', { top: T.grass_top, side: T.grass_side, bottom: T.dirt, hard: 0.6, tool: 'shovel' });
+def(B.DIRT, '泥土', { all: T.dirt, hard: 0.5, tool: 'shovel' });
+def(B.STONE, '石头', { all: T.stone, hard: 1.5, tool: 'pickaxe', minTier: 1 });
+def(B.SAND, '沙子', { all: T.sand, hard: 0.5, tool: 'shovel' });
+def(B.WATER, '水', { all: T.water, solid: false, opaque: false, fluid: 'water', hard: -1, noItem: true });
+def(B.LOG, '橡木原木', { top: T.log_top, side: T.log_side, bottom: T.log_top, hard: 2, tool: 'axe' });
+def(B.LEAVES, '橡树树叶', { all: T.leaves, opaque: false, cutout: true, hard: 0.2 });
+def(B.SNOW, '雪块', { top: T.snow, side: T.snow_side, bottom: T.dirt, hard: 0.2, tool: 'shovel' });
+def(B.BEDROCK, '基岩', { all: T.bedrock, hard: -1 });
+def(B.COAL_ORE, '煤矿石', { all: T.coal_ore, hard: 3, tool: 'pickaxe', minTier: 1 });
+def(B.IRON_ORE, '铁矿石', { all: T.iron_ore, hard: 3, tool: 'pickaxe', minTier: 2 });
+def(B.GOLD_ORE, '金矿石', { all: T.gold_ore, hard: 3, tool: 'pickaxe', minTier: 3 });
+def(B.DIAMOND_ORE, '钻石矿石', { all: T.diamond_ore, hard: 3, tool: 'pickaxe', minTier: 3 });
+def(B.TALLGRASS, '草丛', { all: T.tallgrass, solid: false, opaque: false, cross: true, hard: 0.05, floor: true, noItem: true });
+def(B.POPPY, '虞美人', { all: T.poppy, solid: false, opaque: false, cross: true, hard: 0.05, floor: true });
+def(B.DANDELION, '蒲公英', { all: T.dandelion, solid: false, opaque: false, cross: true, hard: 0.05, floor: true });
+def(B.PLANKS, '橡木木板', { all: T.planks, hard: 2, tool: 'axe' });
+def(B.COBBLE, '圆石', { all: T.cobble, hard: 2, tool: 'pickaxe', minTier: 1 });
+def(B.CRAFTING, '工作台', { top: T.table_top, side: T.table_side, bottom: T.planks, hard: 2.5, tool: 'axe', use: 'craft' });
+def(B.FURNACE, '熔炉', { top: T.furnace_top, side: T.furnace_front, bottom: T.furnace_top, hard: 3.5, tool: 'pickaxe', minTier: 1, use: 'furnace' });
+def(B.TORCH, '火把', { all: T.torch, solid: false, opaque: false, torch: true, hard: 0.05, floor: true });
+def(B.GLASS, '玻璃', { all: T.glass, opaque: false, cutout: true, cullSame: true, hard: 0.3 });
+def(B.LAVA, '岩浆', { all: T.lava, solid: false, opaque: false, fluid: 'lava', hard: -1, noItem: true });
+def(B.COBWEB, '蜘蛛网', { all: T.cobweb, solid: false, opaque: false, cross: true, hard: 4 });
+def(B.GRAVEL, '沙砾', { all: T.gravel, hard: 0.6, tool: 'shovel' });
+def(B.PRISM, '海晶石砖', { all: T.prism, hard: 2, tool: 'pickaxe', minTier: 1 });
+def(B.SEA_LANTERN, '海晶灯', { all: T.sea_lantern, hard: 0.35, tool: 'pickaxe', minTier: 1 });
+def(B.GOLDBLOCK, '鎏金砖', { all: T.goldblock, hard: 2, tool: 'pickaxe', minTier: 2 });
+def(B.CORAL, '珊瑚', { all: T.coral, solid: false, opaque: false, cross: true, hard: 0.1, floor: true });
+def(B.MARBLE, '汉白玉', { all: T.marble, hard: 2, tool: 'pickaxe', minTier: 1 });
+def(B.DARKSTONE, '玄墓石', { all: T.darkstone, hard: 3, tool: 'pickaxe', minTier: 2 });
+def(B.MURAL, '浮雕壁画', { all: T.mural, hard: 1.5, tool: 'pickaxe', minTier: 1 });
+def(B.PAINTED, '彩绘纹砖', { all: T.painted, hard: 1.5, tool: 'pickaxe', minTier: 1 });
+def(B.MOSAIC, '马赛克地砖', { all: T.mosaic, hard: 1.5, tool: 'pickaxe', minTier: 1 });
+def(B.CRYSTAL, '深渊水晶', { all: T.crystal, hard: 1, tool: 'pickaxe', minTier: 2 });
+def(B.LAPIS, '青金石砖', { all: T.lapis, hard: 2, tool: 'pickaxe', minTier: 2 });
+def(B.JADE, '翡翠雕饰', { all: T.jade, hard: 2, tool: 'pickaxe', minTier: 2 });
+
+const SOLID = BLOCKS.map((b) => (b ? b.solid : false));
+const OPAQUE = BLOCKS.map((b) => (b ? b.opaque : false));
+const OCC = BLOCKS.map((b) => (b ? b.opaque || b.cutout : false)); // 参与环境光遮蔽的方块
+const FLUID = BLOCKS.map((b) => (b ? b.fluid : null));
+const tileFor = (id, f) => {
+  const b = BLOCKS[id];
+  return b.all !== undefined ? b.all : f === 2 ? b.top : f === 3 ? b.bottom : b.side;
+};
+
+// 工具等级：速度倍率、耐久、图标序号
+const TIERS = [null,
+  { name: '木', speed: 2, dur: 60, tag: 'W' },
+  { name: '石', speed: 4, dur: 132, tag: 'S' },
+  { name: '铁', speed: 6, dur: 251, tag: 'I' },
+  { name: '钻石', speed: 8, dur: 1562, tag: 'D' }];
+const TOOL_INFO = { pick: ['镐', 'pickaxe'], axe: ['斧', 'axe'], shovel: ['锹', 'shovel'], sword: ['剑', 'sword'] };
+for (let t = 1; t <= 4; t++) {
+  for (const kind of Object.keys(TOOL_INFO)) {
+    const [label, type] = TOOL_INFO[kind], tn = TIERS[t].name;
+    const dmg = type === 'sword' ? 3 + t : type === 'axe' ? [0, 7, 9, 9, 9][t] : 1 + t;
+    defItem(I[TIERS[t].tag + '_' + kind.toUpperCase()], tn + label, { tool: type, tier: t, dmg, dur: TIERS[t].dur, tile: T[kind + t], flat: true, stack: 1, slow: type === 'axe' });
+  }
+}
+
+item(I.STICK, '木棍', 'stick');
+item(I.COAL, '煤', 'coal');
+item(I.RAW_IRON, '粗铁', 'raw_iron');
+item(I.IRON_INGOT, '铁锭', 'iron_ingot');
+item(I.RAW_GOLD, '粗金', 'raw_gold');
+item(I.GOLD_INGOT, '金锭', 'gold_ingot');
+item(I.DIAMOND, '钻石', 'diamond');
+item(I.FLINT, '燧石', 'flint');
+item(I.FEATHER, '羽毛', 'feather');
+item(I.STRING, '线', 'string');
+item(I.BOW, '弓', 'bow', { stack: 1, bow: true });
+item(I.ARROW, '箭', 'arrow');
+item(I.APPLE, '苹果', 'apple', { food: 4 });
+item(I.GAPPLE, '金苹果', 'gapple', { food: 20, heal: 20 });
+item(I.PORK, '生猪排', 'pork', { food: 3 });
+item(I.PORK_C, '熟猪排', 'pork_c', { food: 8 });
+item(I.BEEF, '生牛肉', 'beef', { food: 3 });
+item(I.STEAK, '牛排', 'steak', { food: 8 });
+item(I.CHICKEN, '生鸡肉', 'chicken', { food: 2 });
+item(I.CHICKEN_C, '熟鸡肉', 'chicken_c', { food: 6 });
+item(I.MUTTON, '生羊肉', 'mutton', { food: 2 });
+item(I.MUTTON_C, '熟羊肉', 'mutton_c', { food: 6 });
+
+// 方块被挖掉后的掉落
+function blockDrops(id) {
+  switch (id) {
+    case B.GRASS: return [[B.DIRT, 1]];
+    case B.STONE: return [[B.COBBLE, 1]];
+    case B.COAL_ORE: return [[I.COAL, 1]];
+    case B.IRON_ORE: return [[I.RAW_IRON, 1]];
+    case B.GOLD_ORE: return [[I.RAW_GOLD, 1]];
+    case B.DIAMOND_ORE: return [[I.DIAMOND, 1]];
+    case B.LEAVES: return Math.random() < 0.08 ? [[I.APPLE, 1]] : [];
+    case B.GRAVEL: return [Math.random() < 0.35 ? [I.FLINT, 1] : [B.GRAVEL, 1]];
+    case B.GLASS: case B.TALLGRASS: return [];
+    case B.COBWEB: return [[I.STRING, 1]];
+    default: return [[id, 1]];
+  }
+}
+
+/* ---- 图标：方块画等距小方块，物品 / 花草直接放大像素图 ---- */
+function drawBlockIcon(ctx, id, size) {
+  ctx.imageSmoothingEnabled = false;
+  const src = (tile) => [(tile % COLS) * CELL + PAD, ((tile / COLS) | 0) * CELL + PAD];
+  const cx = size / 2, W = size * 0.4, H = W * 0.5, D = size * 0.42, top = size * 0.08;
+  const left = [cx - W, top + H], bot = [cx, top + 2 * H];
+  const face = (tile, m, bright) => {
+    const [sx, sy] = src(tile);
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    ctx.filter = `brightness(${bright})`;
+    ctx.drawImage(atlasCanvas, sx, sy, TILE, TILE, 0, 0, 1.004, 1.004);
+  };
+  face(tileFor(id, 0), [W, H, -W, H, cx, top], 1);
+  face(tileFor(id, 4), [W, H, 0, D, left[0], left[1]], 0.74);
+  face(tileFor(id, 0), [W, -H, 0, D, bot[0], bot[1]], 0.56);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.filter = 'none';
+}
+function flatIcon(ctx, id, size) {
+  const t = ITEMS[id].tile !== null ? ITEMS[id].tile : tileFor(id, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(atlasCanvas, (t % COLS) * CELL + PAD, ((t / COLS) | 0) * CELL + PAD, TILE, TILE, 0, 0, size, size);
+}
+const iconCache = new Map();
+function iconURL(id) {
+  let u = iconCache.get(id);
+  if (u) return u;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 48;
+  const ctx = cv.getContext('2d');
+  if (ITEMS[id].block !== undefined && !ITEMS[id].flat) drawBlockIcon(ctx, id, 48);
+  else flatIcon(ctx, id, 48);
+  u = cv.toDataURL();
+  iconCache.set(id, u);
+  return u;
+}
+
+
+/* ══════════════════ 5. 区块生成 ══════════════════ */
+class Chunk {
+  constructor(cx, cz) {
+    this.cx = cx; this.cz = cz;
+    this.data = new Uint8Array(CHUNK * CHUNK * HEIGHT);
+    this.cover = new Uint8Array(CHUNK * CHUNK * HEIGHT);   // 每格上方的遮蔽量（近似天光）
+    this.torches = new Map();     // 火把：索引 → [x, y, z]（世界坐标）
+    this.lights = [];             // 海晶灯冷光源：[[x+0.5,y+0.55,z+0.5], ...]（世界坐标，不生成火焰模型）
+    this.lava = [];               // 岩浆表面的采样点
+    this.hasData = false; this.meshed = false; this.dirty = false;
+    this.maxY = SEA; this.meshes = []; this.torchMeshes = [];
+  }
+}
+
+function stampTree(set, tx, tz, h, trunk) {
+  const top = h + trunk;
+  for (let dy = -2; dy <= 1; dy++) {
+    const y = top + dy, rad = dy < 0 ? 2 : 1;
+    for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+      if (dx === 0 && dz === 0 && dy <= 0) continue;
+      const corner = Math.abs(dx) === rad && Math.abs(dz) === rad;
+      if (corner && (dy >= 0 || hash3(tx + dx, y, tz + dz) < 0.55)) continue;
+      set(tx + dx, y, tz + dz, B.LEAVES, false);
+    }
+  }
+  set(tx, top + 1, tz, B.LEAVES, false);
+  for (let y = h + 1; y <= top; y++) set(tx, y, tz, B.LOG, true);
+  set(tx, h, tz, B.DIRT, true);
+}
+
+function generateChunk(c) {
+  const data = c.data, bx = c.cx * CHUNK, bz = c.cz * CHUNK, E = 20;
+  // 树冠会越过区块边界：多取外圈 2 格的高度，保证相邻区块各自生成同一棵树
+  const hs = new Int16Array(E * E);
+  for (let lx = -2; lx < 18; lx++) for (let lz = -2; lz < 18; lz++) hs[(lx + 2) * E + lz + 2] = surfaceHeight(bx + lx, bz + lz);
+  let maxY = SEA;
+  for (let lx = 0; lx < CHUNK; lx++) for (let lz = 0; lz < CHUNK; lz++) {
+    const x = bx + lx, z = bz + lz, h = hs[(lx + 2) * E + lz + 2], base = (lx * CHUNK + lz) * HEIGHT;
+    const snowy = h >= SNOW_LINE + Math.round(noise.noise2D(x * 0.05, z * 0.05) * 4);
+    const rocky = h >= ROCK_LINE, beach = h <= SEA + 1, entrance = caveEntrance(x, z, h);
+    const gravel = h < SEA - 3 && noise.noise2D(x * 0.09 + 50, z * 0.09) > 0.3;
+    for (let y = 0, top = Math.max(h, SEA); y <= top; y++) {
+      let b = 0;
+      if (y === 0 || (y < 3 && hash3(x, y, z) < 0.55)) b = B.BEDROCK;
+      else if (y > h) b = B.WATER;   // 只有地表低于海平面才灌水；地下被掏空的洞穴保持空气
+      else if (isCave(x, y, z, h, entrance)) {
+        // 矿洞：最深处灌岩浆，洞里偶尔结着蜘蛛网
+        if (y <= LAVA_LEVEL) b = B.LAVA;
+        else if (y < h - 8 && hash3(x * 3 + 1, y * 3 + 2, z * 3 + 3) < 0.004) b = B.COBWEB;
+      } else {
+        const d = h - y;
+        if (d === 0) b = gravel ? B.GRAVEL : beach ? B.SAND : snowy ? B.SNOW : rocky ? B.STONE : B.GRASS;
+        else if (d <= 3) b = gravel ? B.GRAVEL : beach ? B.SAND : rocky ? B.STONE : B.DIRT;
+        else b = oreOrStone(x, y, z);
+      }
+      data[base + y] = palaceBlock(x, y, z, b);
+    }
+    if (h > maxY) maxY = h;
+    if (data[base + h] === B.GRASS) {
+      const r = hash2(x * 3 + 7, z * 3 - 5);
+      const p = r < 0.012 ? B.POPPY : r < 0.026 ? B.DANDELION : r < 0.14 ? B.TALLGRASS : 0;
+      if (p) data[base + h + 1] = p;
+    }
+  }
+  const set = (x, y, z, id, force) => {
+    const lx = x - bx, lz = z - bz;
+    if (lx < 0 || lx > 15 || lz < 0 || lz > 15 || y < 0 || y >= HEIGHT) return;
+    const i = (lx * CHUNK + lz) * HEIGHT + y;
+    if (force || data[i] === 0) data[i] = id;
+  };
+  for (let lx = -2; lx < 18; lx++) for (let lz = -2; lz < 18; lz++) {
+    const h = hs[(lx + 2) * E + lz + 2], trunk = treeAt(bx + lx, bz + lz, h);
+    if (trunk) stampTree(set, bx + lx, bz + lz, h, trunk);
+  }
+  // 回放玩家改动
+  const edits = world.edits.get(world.key(c.cx, c.cz));
+  if (edits) {
+    for (const [i, id] of edits) {
+      data[i] = id;
+      if (id === B.TORCH) {
+        const ly = i % HEIGHT, col = (i - ly) / HEIGHT;
+        c.torches.set(i, [bx + ((col / CHUNK) | 0), ly, bz + (col % CHUNK)]);
+      }
+    }
+  }
+  c.maxY = Math.min(HEIGHT - 1, maxY + 8);
+  buildCover(c);
+  // 登记本区块内的光源：海晶灯（冷光，无火焰模型）+ 火把（暖光，生成火焰精灵）
+  // 注意：玩家放置的火把已在上面的 edits 回放里登记，这里只补世界生成（如墓室长明灯）的火把
+  for (let lx = 0; lx < CHUNK; lx++) for (let lz = 0; lz < CHUNK; lz++) {
+    const col = (lx * CHUNK + lz) * HEIGHT;
+    for (let y = 0; y <= c.maxY; y++) {
+      const id = data[col + y];
+      if (id === B.SEA_LANTERN) c.lights.push([bx + lx + 0.5, y + 0.55, bz + lz + 0.5]);
+      else if (id === B.TORCH) c.torches.set(col + y, [bx + lx, y, bz + lz]);
+    }
+  }
+  c.hasData = true;
+}
+
+/* ══════════════════ 6. 世界存储 ══════════════════ */
+const world = {
+  chunks: new Map(),
+  edits: new Map(),
+  key: (cx, cz) => (cx & 0xffff) * 65536 + (cz & 0xffff),
+  getBlock(x, y, z) {
+    if (y < 0 || y >= HEIGHT) return 0;
+    const c = this.chunks.get(this.key(x >> 4, z >> 4));
+    return c && c.hasData ? c.data[((x & 15) * CHUNK + (z & 15)) * HEIGHT + y] : 0;
+  },
+  lightAt(x, y, z) {
+    if (y < 0) return LIGHT_LUT[COVER_MAX];
+    if (y >= HEIGHT) return 1;
+    const c = this.chunks.get(this.key(x >> 4, z >> 4));
+    return c && c.hasData ? LIGHT_LUT[c.cover[((x & 15) * CHUNK + (z & 15)) * HEIGHT + y]] : 1;
+  },
+  // 改一个方块。batch 传入 Set 时只记录受影响的区块，由调用方最后统一 flush
+  setBlock(x, y, z, id, batch = null) {
+    if (y < 0 || y >= HEIGHT) return false;
+    const cx = x >> 4, cz = z >> 4, k = this.key(cx, cz), c = this.chunks.get(k);
+    if (!c || !c.hasData) return false;
+    const lx = x & 15, lz = z & 15, i = (lx * CHUNK + lz) * HEIGHT + y, old = c.data[i];
+    if (old === id) return false;
+    c.data[i] = id;
+    if (y > c.maxY) c.maxY = y;
+    if (old === B.TORCH) c.torches.delete(i);
+    if (id === B.TORCH) c.torches.set(i, [x, y, z]);
+    if (old === B.SEA_LANTERN) { const li = c.lights.findIndex((p) => p[0] === x + 0.5 && p[1] === y + 0.55 && p[2] === z + 0.5); if (li >= 0) c.lights.splice(li, 1); }
+    if (id === B.SEA_LANTERN) c.lights.push([x + 0.5, y + 0.55, z + 0.5]);
+    buildCover(c, lx * CHUNK + lz);
+    let m = this.edits.get(k);
+    if (!m) this.edits.set(k, (m = new Map()));
+    m.set(i, id);
+    // 方块影响相邻区块的面剔除与顶点 AO：把涉及的区块一起重建
+    const touched = new Set([k]);
+    if (old === B.TORCH || id === B.TORCH || old === B.SEA_LANTERN || id === B.SEA_LANTERN) {
+      // 光源的照明半径 9 格：照得到的区块都要重建
+      for (let ax = Math.floor((x - 9) / CHUNK); ax <= Math.floor((x + 9) / CHUNK); ax++)
+        for (let az = Math.floor((z - 9) / CHUNK); az <= Math.floor((z + 9) / CHUNK); az++) touched.add(this.key(ax, az));
+    } else {
+      if (lx === 0) touched.add(this.key(cx - 1, cz));
+      if (lx === 15) touched.add(this.key(cx + 1, cz));
+      if (lz === 0) touched.add(this.key(cx, cz - 1));
+      if (lz === 15) touched.add(this.key(cx, cz + 1));
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+        if ((dx < 0 ? lx === 0 : lx === 15) && (dz < 0 ? lz === 0 : lz === 15)) touched.add(this.key(cx + dx, cz + dz));
+      }
+    }
+    if (batch) { for (const t of touched) batch.add(t); return true; }
+    this.flush(touched);
+    return true;
+  },
+  flush(set) {
+    for (const tk of set) {
+      const tc = this.chunks.get(tk);
+      if (tc && tc.meshed) buildChunkMesh(tc);
+    }
+  },
+};
+const isSolid = (x, y, z) => {
+  if (y < 0) return true;
+  if (y >= HEIGHT) return false;
+  const c = world.chunks.get(world.key(x >> 4, z >> 4));
+  return c && c.hasData ? SOLID[c.data[((x & 15) * CHUNK + (z & 15)) * HEIGHT + y]] : true;
+};
+const blockAt = (x, y, z) => world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z));
+
+// 遮蔽量：头顶实心方块计 3、树叶计 1、流体/空气/花草不计。格子越深越暗
+const COVER_W = BLOCKS.map((b, i) => (b && i !== B.AIR && !b.fluid && !b.cross && !b.torch ? (b.cutout ? 1 : 3) : 0));
+const COVER_MAX = 40;
+const LIGHT_LUT = Array.from({ length: COVER_MAX + 1 }, (_, i) => (i === 0 ? 1 : Math.max(0.13, Math.pow(0.72, i))));
+function buildCover(c, col = -1) {
+  const data = c.data, cover = c.cover;
+  const c0 = col < 0 ? 0 : col, c1 = col < 0 ? 255 : col;
+  for (let ci = c0; ci <= c1; ci++) {
+    const base = ci * HEIGHT;
+    let acc = 0;
+    for (let y = c.maxY; y >= 0; y--) {
+      cover[base + y] = acc;
+      acc = Math.min(COVER_MAX, acc + (COVER_W[data[base + y]] ?? 0));
+    }
+    for (let y = c.maxY + 1; y < HEIGHT; y++) cover[base + y] = 0;
+  }
+}
+
+/* ══════════════════ 7. 区块网格化（面剔除 + 顶点 AO + 天光/火把光） ══════════════════ */
+const FACES = [
+  { n: [1, 0, 0], v: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], shade: 0.84 },
+  { n: [-1, 0, 0], v: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], shade: 0.84 },
+  { n: [0, 1, 0], v: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], shade: 1.0 },
+  { n: [0, -1, 0], v: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], shade: 0.62 },
+  { n: [0, 0, 1], v: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], shade: 0.74 },
+  { n: [0, 0, -1], v: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], shade: 0.74 },
+];
+const CU = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const AO_LUT = [0.5, 0.7, 0.85, 1.0];
+// 每个面每个顶点的 3 个 AO 采样偏移（两侧 + 对角）
+const AO_OFF = FACES.map((f) => {
+  const na = f.n[0] ? 0 : f.n[1] ? 1 : 2;
+  const [t1, t2] = [0, 1, 2].filter((a) => a !== na);
+  return f.v.map((c) => {
+    const s1 = c[t1] ? 1 : -1, s2 = c[t2] ? 1 : -1;
+    const o1 = [...f.n], o2 = [...f.n], o3 = [...f.n];
+    o1[t1] += s1; o2[t2] += s2; o3[t1] += s1; o3[t2] += s2;
+    return [o1, o2, o3];
+  });
+});
+const aoTmp = [3, 3, 3, 3];
+const newBuf = () => ({ pos: [], nor: [], uv: [], col: [], glow: [], glowC: [], idx: [] });
+const TORCH_R = 9;
+
+function emitFace(buf, lx, y, lz, f, tile, ctx, hTop = 1, lit = true) {
+  const face = FACES[f], r = UV[tile], offs = AO_OFF[f];
+  const vi = buf.pos.length / 3;
+  const lv = y + face.n[1];   // 面外侧那一层的天光
+  for (let k = 0; k < 4; k++) {
+    const c = face.v[k];
+    const vx = lx + c[0], vz = lz + c[2];
+    let l = face.shade, g = 0, gc = 0;
+    if (lit) {
+      // 顶点天光 = 围绕该顶点的 4 列的平均值；光源 = 附近光源的最近距离衰减
+      l *= (ctx.lt(vx - 1, lv, vz - 1) + ctx.lt(vx, lv, vz - 1) + ctx.lt(vx - 1, lv, vz) + ctx.lt(vx, lv, vz)) * 0.25;
+      if (ctx.lights.length) {
+        const wx = ctx.bx + lx + c[0], wy = y + c[1] * hTop, wz = ctx.bz + lz + c[2];
+        for (const t of ctx.lights) {
+          const d = Math.hypot(wx - t[0], wy - t[1], wz - t[2]);
+          if (d < TORCH_R) {
+            const q = 1 - d / TORCH_R, v = q * q * (t[3] ? 2.1 : 1.9);  // 海晶灯更强，火把更旺，抵消青砖变暗
+            if (t[3]) gc = Math.max(gc, v); else g = Math.max(g, v);
+          }
+        }
+      }
+      const o = offs[k];
+      const s1 = OCC[ctx.gb(lx + o[0][0], y + o[0][1], lz + o[0][2])] ? 1 : 0;
+      const s2 = OCC[ctx.gb(lx + o[1][0], y + o[1][1], lz + o[1][2])] ? 1 : 0;
+      const co = OCC[ctx.gb(lx + o[2][0], y + o[2][1], lz + o[2][2])] ? 1 : 0;
+      const a = s1 && s2 ? 0 : 3 - (s1 + s2 + co);
+      aoTmp[k] = a;
+      l *= AO_LUT[a];
+    } else aoTmp[k] = 3;
+    buf.pos.push(lx + c[0], y + c[1] * hTop, lz + c[2]);
+    buf.nor.push(face.n[0], face.n[1], face.n[2]);
+    buf.uv.push(r.u0 + (r.u1 - r.u0) * CU[k][0], r.v0 + (r.v1 - r.v0) * CU[k][1]);
+    buf.col.push(l, l, l);
+    buf.glow.push(Math.min(1, g));
+    buf.glowC.push(Math.min(1, gc));
+  }
+  // AO 各向异性修正：让四边形对角线连接较暗的两个顶点
+  if (aoTmp[0] + aoTmp[2] > aoTmp[1] + aoTmp[3]) buf.idx.push(vi + 1, vi + 2, vi + 3, vi + 1, vi + 3, vi);
+  else buf.idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+}
+
+function emitCross(buf, lx, y, lz, tile, ctx) {
+  const r = UV[tile], a = 0.15, b = 0.85;
+  const l = ctx.lt(lx, y, lz);
+  let g = 0, gc = 0;
+  if (ctx.lights.length) {
+    for (const t of ctx.lights) {
+      const d = Math.hypot(ctx.bx + lx + 0.5 - t[0], y + 0.5 - t[1], ctx.bz + lz + 0.5 - t[2]);
+      if (d < TORCH_R) { const q = 1 - d / TORCH_R, v = q * q * (t[3] ? 2.1 : 1.9); if (t[3]) gc = Math.max(gc, v); else g = Math.max(g, v); }
+    }
+  }
+  const quads = [[[a, 0, a], [b, 0, b], [b, 1, b], [a, 1, a]], [[a, 0, b], [b, 0, a], [b, 1, a], [a, 1, b]]];
+  for (const q of quads) {
+    const vi = buf.pos.length / 3;
+    for (let k = 0; k < 4; k++) {
+      buf.pos.push(lx + q[k][0], y + q[k][1], lz + q[k][2]);
+      buf.nor.push(0, 1, 0);
+      buf.uv.push(r.u0 + (r.u1 - r.u0) * CU[k][0], r.v0 + (r.v1 - r.v0) * CU[k][1]);
+      buf.col.push(l, l, l);
+      buf.glow.push(Math.min(1, g));
+      buf.glowC.push(Math.min(1, gc));
+    }
+    buf.idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+  }
+}
+
+function meshChunk(c) {
+  const bx = c.cx * CHUNK, bz = c.cz * CHUNK, data = c.data;
+  const gb = (lx, ly, lz) => {
+    if (ly < 0 || ly >= HEIGHT) return 0;
+    if (lx >= 0 && lx < CHUNK && lz >= 0 && lz < CHUNK) return data[(lx * CHUNK + lz) * HEIGHT + ly];
+    return world.getBlock(bx + lx, ly, bz + lz);
+  };
+  const cover = c.cover;
+  const lt = (lx, ly, lz) => {
+    if (ly < 0) return LIGHT_LUT[COVER_MAX];
+    if (ly >= HEIGHT) return 1;
+    if (lx >= 0 && lx < CHUNK && lz >= 0 && lz < CHUNK) return LIGHT_LUT[cover[(lx * CHUNK + lz) * HEIGHT + ly]];
+    return world.lightAt(bx + lx, ly, bz + lz);
+  };
+  // 附近 3×3 区块里的火把（照明半径小于一个区块）
+  const lights = [];
+  const ccx = c.cx * CHUNK + 8, ccz = c.cz * CHUNK + 8;
+  const nearLight = (x, y, z) => Math.abs(x - ccx) < 30 && Math.abs(z - ccz) < 30 && y > -10 && y < 96;
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const n = world.chunks.get(world.key(c.cx + dx, c.cz + dz));
+    if (n && n.torches.size) for (const t of n.torches.values()) if (nearLight(t[0], t[1], t[2])) lights.push([t[0] + 0.5, t[1] + 0.7, t[2] + 0.5, 0]);   // 暖光：火把
+    if (n && n.lights.length) for (const t of n.lights) if (nearLight(t[0], t[1], t[2])) lights.push([t[0], t[1], t[2], 1]);                              // 冷光：海晶灯
+  }
+  const ctx = { gb, lt, lights, bx, bz };
+  const bufs = { opaque: newBuf(), cutout: newBuf(), water: newBuf(), lava: newBuf() };
+  c.lava.length = 0;
+  const yMax = Math.min(HEIGHT - 1, c.maxY + 1);
+  for (let lx = 0; lx < CHUNK; lx++) for (let lz = 0; lz < CHUNK; lz++) {
+    const base = (lx * CHUNK + lz) * HEIGHT;
+    for (let y = 0; y <= yMax; y++) {
+      const b = data[base + y];
+      if (b === 0) continue;
+      const info = BLOCKS[b];
+      if (info.torch) continue;                    // 火把是独立的小模型
+      if (info.cross) { emitCross(bufs.cutout, lx, y, lz, info.all, ctx); continue; }
+      if (info.fluid) {
+        const same = info.fluid;
+        const hTop = FLUID[gb(lx, y + 1, lz)] === same ? 1 : 0.875;
+        for (let f = 0; f < 6; f++) {
+          const n = FACES[f].n, nb = gb(lx + n[0], y + n[1], lz + n[2]);
+          if (FLUID[nb] !== same && !OPAQUE[nb]) emitFace(bufs[same], lx, y, lz, f, info.all, ctx, hTop, false);
+        }
+        if (same === 'lava' && hTop < 1 && (lx & 3) === 0 && (lz & 3) === 0) c.lava.push([bx + lx + 0.5, y + 0.9, bz + lz + 0.5]);
+        continue;
+      }
+      for (let f = 0; f < 6; f++) {
+        const n = FACES[f].n, nb = gb(lx + n[0], y + n[1], lz + n[2]);
+        if (OPAQUE[nb] || (nb === b && info.cullSame)) continue;
+        emitFace(info.cutout ? bufs.cutout : bufs.opaque, lx, y, lz, f, tileFor(b, f), ctx);
+      }
+    }
+  }
+  return bufs;
+}
+
+function toGeometry(buf) {
+  if (!buf.idx.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(buf.nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
+  g.setAttribute('aGlow', new THREE.Float32BufferAttribute(buf.glow, 1));
+  g.setAttribute('aGlowC', new THREE.Float32BufferAttribute(buf.glowC, 1));
+  g.setIndex(buf.idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/* ══════════════════ 8. 视线体素射线（DDA） ══════════════════ */
+function raycast(o, d, maxDist) {
+  let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
+  const sx = d.x > 0 ? 1 : -1, sy = d.y > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1;
+  const dx = Math.abs(d.x) > 1e-9 ? Math.abs(1 / d.x) : Infinity;
+  const dy = Math.abs(d.y) > 1e-9 ? Math.abs(1 / d.y) : Infinity;
+  const dz = Math.abs(d.z) > 1e-9 ? Math.abs(1 / d.z) : Infinity;
+  let tx = dx === Infinity ? Infinity : (sx > 0 ? x + 1 - o.x : o.x - x) * dx;
+  let ty = dy === Infinity ? Infinity : (sy > 0 ? y + 1 - o.y : o.y - y) * dy;
+  let tz = dz === Infinity ? Infinity : (sz > 0 ? z + 1 - o.z : o.z - z) * dz;
+  let nx = 0, ny = 0, nz = 0, t = 0;
+  for (let i = 0; i < 64; i++) {
+    const b = world.getBlock(x, y, z);
+    if (b !== 0 && !FLUID[b]) return { x, y, z, id: b, nx, ny, nz, dist: t };
+    if (tx <= ty && tx <= tz) { if (tx > maxDist) break; x += sx; t = tx; tx += dx; nx = -sx; ny = 0; nz = 0; }
+    else if (ty <= tz) { if (ty > maxDist) break; y += sy; t = ty; ty += dy; nx = 0; ny = -sy; nz = 0; }
+    else { if (tz > maxDist) break; z += sz; t = tz; tz += dz; nx = 0; ny = 0; nz = -sz; }
+  }
+  return null;
+}
+
+
+/* ══════════════════ 9. 渲染器 / 场景 / 材质 / 天空 ══════════════════ */
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.autoClear = false;   // 主场景与手持物品分两次绘制，由主循环手动清屏
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x9fc6ff, 50, 100);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.08, 1400);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+function glowCanvas() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d'), g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.6, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  return c;
+}
+const glowTex = new THREE.CanvasTexture(glowCanvas());
+
+const atlasTex = new THREE.CanvasTexture(atlasCanvas);
+atlasTex.magFilter = THREE.NearestFilter;
+atlasTex.minFilter = THREE.NearestMipmapLinearFilter;
+atlasTex.colorSpace = THREE.SRGBColorSpace;
+atlasTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+// 顶点属性 aGlow（火把光）以自发光的形式叠加上去：不受昼夜和环境光影响
+function withGlow(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uGlowColor = { value: new THREE.Color(1.0, 0.7, 0.4) };
+    sh.uniforms.uColdColor = { value: new THREE.Color(0.42, 0.95, 1.0) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aGlow;\nattribute float aGlowC;\nvarying float vGlow;\nvarying float vGlowC;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;\nvGlowC = aGlowC;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vGlow;\nvarying float vGlowC;\nuniform vec3 uGlowColor;\nuniform vec3 uColdColor;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uGlowColor * diffuseColor.rgb * vGlow * 3.0;\n totalEmissiveRadiance += uColdColor * (0.55 + 0.45 * diffuseColor.rgb) * vGlowC * 1.15;');
+  };
+  mat.customProgramCacheKey = () => 'voxel-glow';
+  return mat;
+}
+const matOpaque = withGlow(new THREE.MeshLambertMaterial({ map: atlasTex, vertexColors: true }));
+const matCutout = withGlow(new THREE.MeshLambertMaterial({ map: atlasTex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+const depthCutout = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlasTex, alphaTest: 0.5 });
+const waterTime = { value: 0 };
+const matWater = new THREE.MeshPhongMaterial({
+  map: atlasTex, vertexColors: true, color: 0xa9ccff, transparent: true, opacity: 0.74,
+  side: THREE.DoubleSide, shininess: 110, specular: new THREE.Color(0.6, 0.6, 0.6),
+});
+matWater.onBeforeCompile = (sh) => {
+  sh.uniforms.uTime = waterTime;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform float uTime;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (normal.y > 0.5) transformed.y += sin(transformed.x * 0.8 + uTime * 1.5) * cos(transformed.z * 0.7 + uTime * 1.1) * 0.035;');
+};
+const matLava = new THREE.MeshLambertMaterial({ map: atlasTex, vertexColors: true, emissive: 0xff8a2a, emissiveMap: atlasTex, emissiveIntensity: 1.3 });
+
+function buildChunkMesh(c) {
+  for (const m of c.meshes) { scene.remove(m); m.geometry.dispose(); }
+  c.meshes.length = 0;
+  const bufs = meshChunk(c);
+  const add = (buf, mat, shadow) => {
+    const g = toGeometry(buf);
+    if (!g) return;
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(c.cx * CHUNK, 0, c.cz * CHUNK);
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    if (mat === matCutout) m.customDepthMaterial = depthCutout;
+    scene.add(m);
+    c.meshes.push(m);
+  };
+  add(bufs.opaque, matOpaque, true);
+  add(bufs.cutout, matCutout, true);
+  add(bufs.water, matWater, false);
+  add(bufs.lava, matLava, false);
+  syncTorches(c);
+  c.meshed = true;
+  c.dirty = false;
+}
+
+/* ---- 火把：独立的小模型（木棍 + 发光头 + 光晕） ---- */
+const torchStickGeo = new THREE.BoxGeometry(0.12, 0.6, 0.12).translate(0, 0.3, 0);
+const torchTipGeo = new THREE.BoxGeometry(0.16, 0.14, 0.16).translate(0, 0.62, 0);
+const torchStickMat = new THREE.MeshLambertMaterial({ color: 0x7a4e22 });
+const torchTipMat = new THREE.MeshBasicMaterial({ color: 0xffb03a });
+const torchGlowMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xff7a20, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.72 });
+function syncTorches(c) {
+  for (const m of c.torchMeshes) scene.remove(m);
+  c.torchMeshes.length = 0;
+  for (const [x, y, z] of c.torches.values()) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(torchStickGeo, torchStickMat), new THREE.Mesh(torchTipGeo, torchTipMat));
+    const halo = new THREE.Sprite(torchGlowMat);
+    halo.scale.setScalar(1.9);
+    halo.position.y = 0.72;
+    g.add(halo);
+    g.position.set(x + 0.5, y, z + 0.5);
+    scene.add(g);
+    c.torchMeshes.push(g);
+  }
+}
+
+// 太阳 / 月光（带阴影贴图）与半球环境光
+const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera;
+sc.left = -64; sc.right = 64; sc.top = 64; sc.bottom = -64; sc.near = 1; sc.far = 420;
+sc.updateProjectionMatrix();
+sun.shadow.bias = -0.0003;
+sun.shadow.normalBias = 0.045;
+scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8f7f66, 1.0);
+scene.add(hemi);
+// 恒定环境光：让树荫和背光面不至于发黑
+const amb = new THREE.AmbientLight(0xffffff, 0.5);
+scene.add(amb);
+// 随身矿灯：只在洞穴等天光不足的地方亮起（墙面顶点色里已含天光系数，所以用缓衰减 + 较高强度）
+const LAMP_COLOR = new THREE.Color(0xffd2a0);
+const lamp = new THREE.PointLight(0xffd2a0, 0, 13, 1);
+scene.add(lamp);
+// 岩浆的橙色点光源：每帧从附近区块的采样点里挑最近的几个
+const lavaLights = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xff7a1e, 0, 15, 1); scene.add(l); return l; });
+
+// 阴影相机按纹素大小对齐，行走时阴影边缘不抖动
+const _lm = new THREE.Matrix4(), _li = new THREE.Matrix4(), _lv = new THREE.Vector3(), ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const lightDir = new THREE.Vector3(0.3, 1, 0.4).normalize();
+function placeShadowLight(center) {
+  const texel = (sc.right - sc.left) / sun.shadow.mapSize.x;
+  _lm.lookAt(lightDir, ZERO, UP);
+  _li.copy(_lm).invert();
+  _lv.copy(center).applyMatrix4(_li);
+  _lv.x = Math.round(_lv.x / texel) * texel;
+  _lv.y = Math.round(_lv.y / texel) * texel;
+  _lv.applyMatrix4(_lm);
+  sun.target.position.copy(_lv);
+  sun.position.copy(_lv).addScaledVector(lightDir, 180);
+  sun.target.updateMatrixWorld();
+}
+
+// 程序化天空：渐变 + 太阳/月亮 + 星空（着色器）
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: {
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
+    uSunColor: { value: new THREE.Color() }, uNight: { value: 0 }, uDusk: { value: 0 }, uDay: { value: 1 },
+  },
+  vertexShader: `
+    varying vec3 vDir;
+    void main() {
+      vDir = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform vec3 uSunDir, uZenith, uHorizon, uSunColor;
+    uniform float uNight, uDusk, uDay;
+    varying vec3 vDir;
+    float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    void main() {
+      vec3 d = normalize(vDir);
+      float t = pow(clamp(d.y, 0.0, 1.0), 0.42);
+      vec3 col = mix(uHorizon, uZenith, t);
+      col = mix(col, uHorizon * 0.72, smoothstep(0.0, -0.3, d.y));
+      vec3 dh = vec3(d.x, 0.0, d.z);
+      vec3 sunH = normalize(vec3(uSunDir.x, 0.0, uSunDir.z));
+      float az = dot(dh / max(length(dh), 1e-4), sunH) * 0.5 + 0.5;
+      col = mix(col, uSunColor * 0.9, uDusk * pow(az, 4.0) * (1.0 - t) * 0.6);
+      float sd = max(dot(d, uSunDir), 0.0);
+      col += uSunColor * pow(sd, 10.0) * 0.16 * uDay;
+      col += uSunColor * smoothstep(0.9993, 0.99965, sd) * 2.2 * uDay;
+      float md = dot(d, -uSunDir);
+      col += vec3(0.80, 0.86, 1.0) * smoothstep(0.99955, 0.9998, md) * 1.1 * uNight;
+      vec3 sp = d * 160.0;
+      vec3 id = floor(sp);
+      float r = hash13(id);
+      float star = step(0.992, r) * smoothstep(0.42, 0.05, length(fract(sp) - 0.5));
+      col += vec3(star) * uNight * (0.35 + 0.65 * hash13(id + 5.0)) * smoothstep(-0.02, 0.15, d.y);
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), skyMat);
+sky.frustumCulled = false;
+scene.add(sky);
+
+// 方块感的云层：周期性值噪声，可平铺
+function makeCloudTexture() {
+  const S = 64, r = mulberry32(SEED + 7);
+  const lattice = (n) => Float32Array.from({ length: n * n }, () => r());
+  const A = lattice(8), Bm = lattice(16);
+  const samp = (a, n, x, y) => {
+    const fx = (x / S) * n, fy = (y / S) * n;
+    const x0 = Math.floor(fx) % n, y0 = Math.floor(fy) % n, x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
+    const tx = smoothstep(0, 1, fx - Math.floor(fx)), ty = smoothstep(0, 1, fy - Math.floor(fy));
+    return lerp(lerp(a[y0 * n + x0], a[y0 * n + x1], tx), lerp(a[y1 * n + x0], a[y1 * n + x1], tx), ty);
+  };
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const on = samp(A, 8, x, y) * 0.65 + samp(Bm, 16, x, y) * 0.35 > 0.6;
+    const i = (y * S + x) * 4;
+    img.data[i] = 255; img.data[i + 1] = 255; img.data[i + 2] = 255;
+    img.data[i + 3] = on ? 255 : 0;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+const cloudTex = new THREE.CanvasTexture(makeCloudTexture());
+cloudTex.wrapS = cloudTex.wrapT = THREE.RepeatWrapping;
+cloudTex.repeat.set(5, 5);
+cloudTex.magFilter = THREE.NearestFilter;
+cloudTex.colorSpace = THREE.SRGBColorSpace;
+const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide, fog: false });
+cloudMat.toneMapped = false;
+const clouds = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), cloudMat);
+clouds.rotation.x = -Math.PI / 2;
+clouds.position.y = 212;
+scene.add(clouds);
+
+// 选中方块的黑色线框 + 挖掘裂纹
+const highlight = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
+  new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6 }),
+);
+highlight.visible = false;
+scene.add(highlight);
+// 被攻击生物的红色描边框
+const mobOutline = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+  new THREE.LineBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.55 }),
+);
+mobOutline.visible = false;
+scene.add(mobOutline);
+
+/* ══════════════════ 10. 通用几何（手持物品 / 掉落物 / 裂纹） ══════════════════ */
+function makeBlockGeometry(tile, size) {
+  const buf = newBuf();
+  for (let f = 0; f < 6; f++) {
+    const face = FACES[f], r = UV[tile], vi = buf.pos.length / 3;
+    for (let k = 0; k < 4; k++) {
+      const c = face.v[k];
+      buf.pos.push((c[0] - 0.5) * size, (c[1] - 0.5) * size, (c[2] - 0.5) * size);
+      buf.nor.push(face.n[0], face.n[1], face.n[2]);
+      buf.uv.push(r.u0 + (r.u1 - r.u0) * CU[k][0], r.v0 + (r.v1 - r.v0) * CU[k][1]);
+      buf.col.push(face.shade, face.shade, face.shade);
+      buf.glow.push(0); buf.glowC.push(0);
+    }
+    buf.idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+  }
+  return toGeometry(buf);
+}
+function makeSpriteGeometry(tile, size) {
+  const r = UV[tile], buf = newBuf();
+  const q = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+  for (let k = 0; k < 4; k++) {
+    buf.pos.push(q[k][0] * size, q[k][1] * size, 0);
+    buf.nor.push(0, 1, 0);
+    buf.uv.push(r.u0 + (r.u1 - r.u0) * CU[k][0], r.v0 + (r.v1 - r.v0) * CU[k][1]);
+    buf.col.push(1, 1, 1);
+    buf.glow.push(0); buf.glowC.push(0);
+  }
+  buf.idx.push(0, 1, 2, 0, 2, 3);
+  return toGeometry(buf);
+}
+const itemGeoCache = new Map();
+// 掉落物 / 手持用的几何：方块 → 小立方体，物品 → 竖立的像素图标
+function itemGeometry(id, size) {
+  const key = id + ':' + size;
+  let g = itemGeoCache.get(key);
+  if (!g) {
+    const it = ITEMS[id];
+    g = it.block !== undefined && !it.flat ? makeBlockGeometry(tileFor(id, 0), size) : makeSpriteGeometry(it.tile !== null ? it.tile : tileFor(id, 0), size);
+    itemGeoCache.set(key, g);
+  }
+  return g;
+}
+const itemMat = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
+const crackMat = new THREE.MeshBasicMaterial({ map: atlasTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const crackGeos = [0, 1, 2, 3, 4].map((s) => makeBlockGeometry(T['crack' + s], 1.006));
+const crackMesh = new THREE.Mesh(crackGeos[0], crackMat);
+crackMesh.visible = false;
+scene.add(crackMesh);
+
+/* ══════════════════ 11. 粒子（Points + 自写着色器，单次绘制） ══════════════════ */
+const PMAX = 900;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new THREE.BufferAttribute(new Float32Array(PMAX * 3), 3);
+const pUv = new THREE.BufferAttribute(new Float32Array(PMAX * 2), 2);
+pPos.setUsage(THREE.DynamicDrawUsage);
+pGeo.setAttribute('position', pPos);
+pGeo.setAttribute('aUv', pUv);
+const pMat = new THREE.ShaderMaterial({
+  uniforms: { uMap: { value: atlasTex }, uLight: { value: 1 }, uScale: { value: 700 } },
+  vertexShader: `
+    attribute vec2 aUv;
+    varying vec2 vUv;
+    uniform float uScale;
+    void main() {
+      vUv = aUv;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = 0.13 * uScale / max(-mv.z, 0.1);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    uniform float uLight;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(uMap, vUv + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) / ${(ATLAS / 4).toFixed(1)});
+      if (c.a < 0.5) discard;
+      gl_FragColor = vec4(c.rgb * uLight, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const pPoints = new THREE.Points(pGeo, pMat);
+pPoints.frustumCulled = false;
+scene.add(pPoints);
+const pVel = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX);
+let pCount = 0;
+
+function spawnParticles(x, y, z, tile, count = 22) {
+  const r = UV[tile];
+  for (let i = 0; i < count && pCount < PMAX; i++) {
+    const j = pCount++;
+    pPos.array[j * 3] = x + Math.random();
+    pPos.array[j * 3 + 1] = y + Math.random();
+    pPos.array[j * 3 + 2] = z + Math.random();
+    pVel[j * 3] = (Math.random() - 0.5) * 3.4;
+    pVel[j * 3 + 1] = 1.4 + Math.random() * 3.2;
+    pVel[j * 3 + 2] = (Math.random() - 0.5) * 3.4;
+    pLife[j] = 0.45 + Math.random() * 0.45;
+    pUv.array[j * 2] = r.u0 + Math.random() * (r.u1 - r.u0) * 0.75;
+    pUv.array[j * 2 + 1] = r.v0 + Math.random() * (r.v1 - r.v0) * 0.75;
+  }
+  pUv.needsUpdate = true;
+}
+// 在某个点附近喷一阵粒子（命中、着火、爆炸等）
+function burst(x, y, z, tile, count = 10, speed = 2.5, up = 2) {
+  const r = UV[tile];
+  for (let i = 0; i < count && pCount < PMAX; i++) {
+    const j = pCount++;
+    pPos.array[j * 3] = x; pPos.array[j * 3 + 1] = y; pPos.array[j * 3 + 2] = z;
+    pVel[j * 3] = (Math.random() - 0.5) * speed; pVel[j * 3 + 1] = Math.random() * up; pVel[j * 3 + 2] = (Math.random() - 0.5) * speed;
+    pLife[j] = 0.35 + Math.random() * 0.5;
+    pUv.array[j * 2] = r.u0 + Math.random() * (r.u1 - r.u0) * 0.75;
+    pUv.array[j * 2 + 1] = r.v0 + Math.random() * (r.v1 - r.v0) * 0.75;
+  }
+  pUv.needsUpdate = true;
+}
+
+function updateParticles(dt) {
+  let n = pCount;
+  for (let i = 0; i < n; i++) {
+    pLife[i] -= dt;
+    if (pLife[i] <= 0) {
+      n--;
+      pPos.array.copyWithin(i * 3, n * 3, n * 3 + 3);
+      pVel.copyWithin(i * 3, n * 3, n * 3 + 3);
+      pLife[i] = pLife[n];
+      pUv.array.copyWithin(i * 2, n * 2, n * 2 + 2);
+      i--;
+      pUv.needsUpdate = true;
+      continue;
+    }
+    const x = pPos.array[i * 3], y = pPos.array[i * 3 + 1], z = pPos.array[i * 3 + 2];
+    pVel[i * 3 + 1] -= 18 * dt;
+    if (pVel[i * 3 + 1] < 0 && isSolid(Math.floor(x), Math.floor(y - 0.04), Math.floor(z))) {
+      pVel[i * 3 + 1] = 0;
+      pVel[i * 3] *= 0.6; pVel[i * 3 + 2] *= 0.6;
+    }
+    pPos.array[i * 3] = x + pVel[i * 3] * dt;
+    pPos.array[i * 3 + 1] = y + pVel[i * 3 + 1] * dt;
+    pPos.array[i * 3 + 2] = z + pVel[i * 3 + 2] * dt;
+  }
+  pCount = n;
+  pGeo.setDrawRange(0, n);
+  pPos.needsUpdate = true;
+}
+
+/* ══════════════════ 12. 音效（WebAudio 现场合成，无外部文件） ══════════════════ */
+let AC = null, noiseBuf = null;
+function initAudio() {
+  if (!AC) {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(f0, f1, dur, type = 'sine', gain = 0.08, delay = 0) {
+  if (!AC) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(AC.destination);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+function noiseBurst(dur, gain = 0.12, freq = 1200, delay = 0) {
+  if (!AC) return;
+  if (!noiseBuf) {
+    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = AC.currentTime + delay, s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter();
+  s.buffer = noiseBuf;
+  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(AC.destination);
+  s.start(t);
+  s.stop(t + dur + 0.02);
+}
+function sfx(name) {
+  if (!AC) return;
+  switch (name) {
+    case 'dig': noiseBurst(0.06, 0.09, 900); break;
+    case 'break': noiseBurst(0.14, 0.16, 700); tone(180, 90, 0.1, 'triangle', 0.06); break;
+    case 'place': noiseBurst(0.05, 0.1, 1600); tone(260, 200, 0.06, 'square', 0.03); break;
+    case 'hurt': tone(320, 110, 0.22, 'sawtooth', 0.09); break;
+    case 'hit': noiseBurst(0.07, 0.12, 2200); tone(520, 260, 0.08, 'square', 0.04); break;
+    case 'pickup': tone(740, 740, 0.07, 'sine', 0.06); tone(1110, 1110, 0.1, 'sine', 0.06, 0.06); break;
+    case 'eat': for (let i = 0; i < 3; i++) noiseBurst(0.07, 0.09, 1500, i * 0.14); break;
+    case 'bow': noiseBurst(0.18, 0.1, 2600); tone(600, 180, 0.16, 'sine', 0.04); break;
+    case 'arrow': tone(1300, 600, 0.07, 'triangle', 0.07); break;
+    case 'craft': tone(520, 660, 0.08, 'triangle', 0.06); tone(660, 880, 0.1, 'triangle', 0.06, 0.08); break;
+    case 'adv': [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.32, 'triangle', 0.07, i * 0.09)); break;
+    case 'toolbreak': noiseBurst(0.2, 0.16, 3000); tone(900, 200, 0.2, 'square', 0.05); break;
+    case 'boom': noiseBurst(0.7, 0.5, 180); tone(120, 30, 0.6, 'sine', 0.3); break;
+    case 'oink': tone(260, 170, 0.12, 'sawtooth', 0.05); tone(210, 150, 0.1, 'sawtooth', 0.05, 0.14); break;
+    case 'moo': tone(170, 120, 0.5, 'sawtooth', 0.05); break;
+    case 'baa': tone(330, 300, 0.35, 'square', 0.03); break;
+    case 'cluck': tone(900, 600, 0.06, 'square', 0.04); break;
+    case 'groan': tone(120, 80, 0.6, 'sawtooth', 0.06); break;
+    case 'hiss': noiseBurst(1.3, 0.1, 4200); break;
+    case 'levelup': [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.4, 'triangle', 0.07, i * 0.1)); break;
+    default: break;
+  }
+}
+
+
+/* ══════════════════ 13. 玩家 / 背包 / 通用实体物理 ══════════════════ */
+const P_HALF = 0.3, P_HEIGHT = 1.8, P_EYE = 1.62, EPS = 0.001;
+const AX = ['x', 'y', 'z'];
+const player = {
+  pos: new THREE.Vector3(8.5, 70, 8.5), vel: new THREE.Vector3(), hw: P_HALF, hh: P_HEIGHT,
+  onGround: false, inWater: false, inLava: false, inWeb: false, sprinting: false, fallDist: 0,
+  health: 20, food: 20, foodTimer: 0, regenTimer: 0, starveTimer: 0, playTime: 0, dead: false,
+  hurtCd: 0, burn: 0, attackCd: 0, useCd: 0, bowCharge: -1, eatT: 0, kills: 0,
+  creative: false, flyV: 0,   // 创造模式：无重力/浮力，空格上升、Shift 下降、Ctrl 加速
+};
+let spawnPoint = new THREE.Vector3(8.5, 70, 8.5);
+let yaw = 0.7, pitch = -0.12, bobT = 0, bobAmt = 0;
+
+let state = 'loading';           // loading | menu | playing | paused | dead
+let locked = false, fallbackLook = false, debugOn = false;
+let slot = 0, timeOfDay = 0.1, ui = null;   // ui: null | 'inv' | 'furnace'
+const keys = {};
+const input = { mine: false, place: false, placeTimer: 0, cool: 0 };
+let mining = null;               // {x,y,z,id,progress}
+let target = null, targetMob = null;
+let hudDirty = true;
+const k = (c) => !!keys[c];
+
+/* ---- 背包：0-8 快捷栏，9-35 主背包 ---- */
+const inv = new Array(36).fill(null);
+function addItem(id, n = 1, dur) {
+  const want = n, max = ITEMS[id].stack;
+  for (let pass = 0; pass < 2 && n > 0; pass++) {
+    for (let i = 0; i < 36 && n > 0; i++) {
+      const s = inv[i];
+      if (pass === 0 ? (s && s.id === id && max > 1 && s.n < max) : !s) {
+        if (!s) { const take = Math.min(n, max); inv[i] = { id, n: take, dur: dur ?? ITEMS[id].dur }; n -= take; }
+        else { const mv = Math.min(n, max - s.n); s.n += mv; n -= mv; }
+      }
+    }
+  }
+  if (n < want) { hudDirty = true; onObtain(id); }
+  return n;   // 装不下的剩余数量
+}
+const countItem = (id) => inv.reduce((a, s) => a + (s && s.id === id ? s.n : 0), 0);
+function consumeItem(id, n = 1) {
+  for (let i = 0; i < 36 && n > 0; i++) {
+    const s = inv[i];
+    if (s && s.id === id) { const mv = Math.min(n, s.n); s.n -= mv; n -= mv; if (s.n <= 0) inv[i] = null; }
+  }
+  hudDirty = true;
+}
+const held = () => inv[slot];
+// 手上工具损耗；耐久用完就坏掉
+function wearHeld(amount) {
+  const s = inv[slot], it = s && ITEMS[s.id];
+  if (!it || !it.tool) return;
+  s.dur -= amount;
+  if (s.dur <= 0) { inv[slot] = null; sfx('toolbreak'); showHint(ITEMS[s.id].name + ' 坏掉了'); burst(camera.position.x, camera.position.y - 0.3, camera.position.z, it.tile, 12); setHandItem(); }
+  hudDirty = true;
+}
+
+/* ---- 通用 AABB × 体素碰撞：玩家和所有生物共用 ---- */
+function overlaps(e) {
+  const p = e.pos;
+  for (let x = Math.floor(p.x - e.hw); x <= Math.floor(p.x + e.hw); x++)
+    for (let y = Math.floor(p.y); y <= Math.floor(p.y + e.hh); y++)
+      for (let z = Math.floor(p.z - e.hw); z <= Math.floor(p.z + e.hw); z++) if (isSolid(x, y, z)) return true;
+  return false;
+}
+// 沿单轴移动，按"所有重叠体素里最远的那一面"推回；推不出去就退回原位。返回碰撞方向
+function sweep(e, axis, d) {
+  if (d === 0) return 0;
+  const p = e.pos, before = p[AX[axis]], hw = e.hw, hh = e.hh;
+  p[AX[axis]] += d;
+  let hit = false;
+  for (let pass = 0; pass < 3; pass++) {
+    let face = d > 0 ? Infinity : -Infinity;
+    for (let x = Math.floor(p.x - hw); x <= Math.floor(p.x + hw); x++)
+      for (let y = Math.floor(p.y); y <= Math.floor(p.y + hh); y++)
+        for (let z = Math.floor(p.z - hw); z <= Math.floor(p.z + hw); z++) {
+          if (!isSolid(x, y, z)) continue;
+          const v = axis === 0 ? x : axis === 1 ? y : z;
+          if (d > 0) face = Math.min(face, v);
+          else face = Math.max(face, v + 1);
+        }
+    if (!isFinite(face)) break;
+    hit = true;
+    if (axis === 1) p.y = d > 0 ? face - hh - EPS : face + EPS;
+    else p[AX[axis]] = d > 0 ? face - hw - EPS : face + hw + EPS;
+  }
+  if (hit && overlaps(e)) p[AX[axis]] = before;
+  if (hit) e.vel[AX[axis]] = 0;
+  return hit ? Math.sign(d) : 0;
+}
+// 按速度移动一帧（自动细分防止穿透）；返回是否撞到了水平方向的方块
+function moveEnt(e, dt, step = 0.4) {
+  const v = e.vel, dx = v.x * dt, dy = v.y * dt, dz = v.z * dt;
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / step));
+  let wall = false;
+  e.onGround = false;
+  for (let i = 0; i < n; i++) {
+    if (sweep(e, 1, dy / n) < 0) e.onGround = true;
+    if (sweep(e, 0, dx / n)) wall = true;
+    if (sweep(e, 2, dz / n)) wall = true;
+  }
+  return wall;
+}
+const fluidAt = (x, y, z, id) => blockAt(x, y, z) === id;
+
+// 把实体放到指定位置；若该处与方块重叠则向上寻找空位
+function placePlayer(pos) {
+  player.pos.copy(pos);
+  player.vel.set(0, 0, 0);
+  player.fallDist = 0;
+  for (let i = 0; i < 64 && overlaps(player); i++) player.pos.y = Math.floor(player.pos.y) + 1.001;
+}
+// 传送到任意位置：先把目的地周围的区块同步生成出来，再落到不与方块重叠的位置
+function teleportTo(x, y, z) {
+  player.pos.set(x, y, z);
+  player.vel.set(0, 0, 0);
+  player.fallDist = 0;
+  lastCx = 1e9;
+  streamChunks(600);
+  placePlayer(player.pos);
+}
+function respawn() {
+  teleportTo(spawnPoint.x, spawnPoint.y, spawnPoint.z);
+  player.health = 20; player.food = 20; player.fallDist = 0; player.burn = 0;
+  hudDirty = true;
+}
+
+/* ---- 视线拾取：方块（DDA）与生物（射线 × 包围盒） ---- */
+const lookDir = new THREE.Vector3();
+function rayBox(o, d, min, max) {
+  let t0 = 0, t1 = Infinity;
+  for (const a of AX) {
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < min[a] || o[a] > max[a]) return null; continue; }
+    const inv = 1 / d[a];
+    let ta = (min[a] - o[a]) * inv, tb = (max[a] - o[a]) * inv;
+    if (ta > tb) { const t = ta; ta = tb; tb = t; }
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+function rayMob(o, d, maxDist) {
+  let best = null, bestT = maxDist;
+  for (const m of mobs) {
+    if (m.dead) continue;
+    // rayBox 按 x/y/z 字段取分量，必须传对象；传数组会取到 undefined 算出 NaN 导致永远选不中动物
+    const t = rayBox(o, d,
+      { x: m.pos.x - m.hw, y: m.pos.y, z: m.pos.z - m.hw },
+      { x: m.pos.x + m.hw, y: m.pos.y + m.hh, z: m.pos.z + m.hw });
+    if (t !== null && t < bestT) { best = m; bestT = t; }
+  }
+  return best ? { mob: best, t: bestT } : null;
+}
+function updateTarget() {
+  camera.getWorldDirection(lookDir);
+  target = raycast(camera.position, lookDir, 5.2);
+  const hit = rayMob(camera.position, lookDir, 3.8);
+  targetMob = hit && (!target || hit.t < target.dist) ? hit.mob : null;
+  if (targetMob) {
+    const m = targetMob;
+    highlight.visible = false;
+    mobOutline.visible = true;
+    mobOutline.position.set(m.pos.x, m.pos.y + m.hh / 2, m.pos.z);
+    mobOutline.scale.set(m.hw * 2 + 0.06, m.hh + 0.06, m.hw * 2 + 0.06);
+    return;
+  }
+  mobOutline.visible = false;
+  if (target) {
+    highlight.visible = true;
+    highlight.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
+    // 草丛/花朵/火把用小一圈的线框，避免框线贴在地面显得杂乱
+    const info = BLOCKS[target.id];
+    highlight.scale.setScalar(info.cross || info.torch ? 0.72 : 1);
+    if (info.cross || info.torch) highlight.position.y = target.y + 0.38;
+  } else highlight.visible = false;
+}
+
+/* ══════════════════ 14. 输入 ══════════════════ */
+const SENS = 0.0022;
+document.addEventListener('mousemove', (e) => {
+  if (ui) { cursorEl.style.left = e.clientX + 6 + 'px'; cursorEl.style.top = e.clientY + 6 + 'px'; return; }
+  if (state !== 'playing' || (!locked && !fallbackLook)) return;
+  const dx = e.movementX || 0, dy = e.movementY || 0;
+  // 锁定瞬间 / 切换窗口 / 某些浏览器会偶发一个巨大的 movement 值，
+  // 直接丢弃这种异常增量，避免视角突然甩到另一个方向。
+  if (Math.abs(dx) > 180 || Math.abs(dy) > 180) return;
+  yaw -= dx * SENS;
+  pitch = clamp(pitch - dy * SENS, -1.55, 1.55);
+});
+document.addEventListener('mousedown', (e) => {
+  if (state !== 'playing' || ui) return;
+  if (e.button === 0) { input.mine = true; swing = Math.min(swing, 0.3); if (targetMob) attackMob(targetMob); }
+  else if (e.button === 2) { input.place = true; input.placeTimer = 0; }
+  else if (e.button === 1) pickBlock();
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) releaseMine();
+  if (e.button === 2) releaseUse();
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('wheel', (e) => {
+  if (state !== 'playing' || ui) return;
+  selectSlot((slot + (e.deltaY > 0 ? 1 : -1) + 9) % 9);
+}, { passive: true });
+
+function toggleCreative() {
+  player.creative = !player.creative;
+  player.vel.set(0, 0, 0);
+  player.fallDist = 0;
+  player.food = 20; player.health = 20; player.burn = 0;
+  const b = $('creativeBtn');
+  if (b) b.textContent = player.creative ? '切回生存模式' : '切换到创造模式（飞行）';
+  $('modeTag').innerHTML = (player.creative ? '创造模式 · 飞行' : '生存模式') + ' <span>F4</span>';
+  document.body.classList.toggle('creative', player.creative);
+  showHint(player.creative ? '创造模式：空格上升 / Shift 下降 / Ctrl 加速 · 无重力与浮力' : '生存模式');
+  hudDirty = true;
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'F3') { e.preventDefault(); debugOn = !debugOn; debugEl.style.display = debugOn ? 'block' : 'none'; return; }
+  if (e.code === 'F4') { e.preventDefault(); if (state === 'playing') toggleCreative(); return; }
+  if (ui) { if (e.code === 'KeyE' || e.code === 'Escape') { e.preventDefault(); closeUI(); } return; }
+  if (state !== 'playing') return;
+  keys[e.code] = true;
+  if (e.code === 'KeyE') { openUI('inv'); return; }
+  if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) selectSlot(n - 1); }
+  else if (e.code === 'Escape' && !locked) pause();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const c in keys) keys[c] = false; input.mine = input.place = false; });
+
+window.addEventListener('error', (e) => {
+  const el = $('err');
+  el.style.display = 'block';
+  el.textContent = `出错了：${e.message}\n${e.filename}:${e.lineno}`;
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const el = $('err');
+  el.style.display = 'block';
+  el.textContent = `出错了：${e.reason?.message || e.reason}`;
+});
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  handCam.aspect = w / h;
+  handCam.updateProjectionMatrix();
+  updatePScale();
+}
+function updatePScale() {
+  pMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+}
+window.addEventListener('resize', resize);
+
+
+/* ══════════════════ 15. 掉落物 ══════════════════ */
+const drops = [];
+function spawnDrop(x, y, z, id, n = 1, dur, vel) {
+  if (!ITEMS[id] || n <= 0) return;
+  const it = ITEMS[id];
+  const mesh = new THREE.Mesh(itemGeometry(id, 0.3), it.block !== undefined && !it.flat ? matOpaque : itemMat);
+  mesh.castShadow = true;
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  const a = Math.random() * Math.PI * 2;
+  drops.push({ mesh, id, n, dur, age: 0, pos: mesh.position, vel: vel || new THREE.Vector3(Math.cos(a) * 1.0, 2.8, Math.sin(a) * 1.0), wait: 0 });
+}
+function dropLoot(x, y, z, list) {
+  for (const [id, min, max, chance] of list) {
+    if (chance !== undefined && Math.random() > chance) continue;
+    spawnDrop(x, y, z, id, min + Math.floor(Math.random() * (max - min + 1)));
+  }
+}
+function updateDrops(dt) {
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i], v = d.vel;
+    d.age += dt;
+    d.wait = Math.max(0, d.wait - dt);
+    const dx = player.pos.x - d.pos.x, dy = player.pos.y + 0.8 - d.pos.y, dz = player.pos.z - d.pos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (!player.dead && d.age > 0.45 && d.wait <= 0 && dist < 3.4) {
+      const pull = (34 * dt) / Math.max(dist, 0.35);
+      v.x += dx * pull; v.y += dy * pull; v.z += dz * pull;
+      if (dist < 0.6) {
+        const left = addItem(d.id, d.n, d.dur);
+        if (left === 0) {
+          scene.remove(d.mesh);
+          drops.splice(i, 1);
+          sfx('pickup');
+          continue;
+        }
+        d.n = left; d.wait = 1.5;   // 背包满了
+      }
+    } else {
+      v.y -= 22 * dt;
+    }
+    const r = 0.15;
+    const nx = d.pos.x + v.x * dt;
+    if (!isSolid(Math.floor(nx + Math.sign(v.x) * r), Math.floor(d.pos.y), Math.floor(d.pos.z))) d.pos.x = nx; else v.x *= -0.4;
+    const nz = d.pos.z + v.z * dt;
+    if (!isSolid(Math.floor(d.pos.x), Math.floor(d.pos.y), Math.floor(nz + Math.sign(v.z) * r))) d.pos.z = nz; else v.z *= -0.4;
+    const ny = d.pos.y + v.y * dt;
+    const inFluid = FLUID[blockAt(d.pos.x, ny, d.pos.z)];
+    if (inFluid) { v.y += 30 * dt; v.multiplyScalar(0.92); }
+    if (v.y < 0 && isSolid(Math.floor(d.pos.x), Math.floor(ny - r), Math.floor(d.pos.z))) {
+      d.pos.y = Math.floor(ny - r) + 1 + r;
+      v.y = Math.abs(v.y) > 1.5 ? -v.y * 0.35 : 0;
+      v.x *= 0.7; v.z *= 0.7;
+    } else d.pos.y = ny;
+    while (d.pos.y < HEIGHT && isSolid(Math.floor(d.pos.x), Math.floor(d.pos.y), Math.floor(d.pos.z))) d.pos.y += 1;
+    if (blockAt(d.pos.x, d.pos.y, d.pos.z) === B.LAVA) { scene.remove(d.mesh); drops.splice(i, 1); burst(d.pos.x, d.pos.y, d.pos.z, T.lava, 8); continue; }
+    d.mesh.rotation.y += dt * 1.8;
+    d.mesh.position.y = d.pos.y + Math.sin(d.age * 2.5) * 0.05;
+    if (ITEMS[d.id].flat) d.mesh.rotation.y = yaw + Math.PI;
+    if (d.age > 240 || d.pos.y < -10) { scene.remove(d.mesh); drops.splice(i, 1); }
+  }
+}
+
+/* ══════════════════ 16. 箭 ══════════════════ */
+const arrows = [];
+const arrowGeo = new THREE.BoxGeometry(0.06, 0.06, 0.72).translate(0, 0, -0.22);
+const arrowMat = new THREE.MeshLambertMaterial({ color: 0xd8c8a0 });
+const _aim = new THREE.Vector3();
+function shootArrow(charge) {
+  const mesh = new THREE.Mesh(arrowGeo, arrowMat);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  const pos = camera.position.clone().addScaledVector(lookDir, 0.7);
+  pos.y -= 0.12;
+  mesh.position.copy(pos);
+  arrows.push({ mesh, pos, vel: lookDir.clone().multiplyScalar(18 + 44 * charge), stuck: false, age: 0, charge });
+  sfx('bow');
+}
+function updateArrows(dt) {
+  for (let i = arrows.length - 1; i >= 0; i--) {
+    const a = arrows[i];
+    a.age += dt;
+    if (a.stuck) {
+      const near = a.age > 0.6 && a.pos.distanceTo(camera.position) < 1.6;
+      if (near && addItem(I.ARROW, 1) === 0) sfx('pickup');
+      if (near || a.age > 40) { scene.remove(a.mesh); arrows.splice(i, 1); }
+      continue;
+    }
+    a.vel.y -= 16 * dt;
+    const speed = a.vel.length(), n = Math.max(1, Math.ceil((speed * dt) / 0.35));
+    let gone = false;
+    for (let s = 0; s < n && !gone; s++) {
+      a.pos.addScaledVector(a.vel, dt / n);
+      for (const m of mobs) {
+        if (m.dead) continue;
+        if (a.pos.x > m.pos.x - m.hw && a.pos.x < m.pos.x + m.hw && a.pos.y > m.pos.y && a.pos.y < m.pos.y + m.hh && a.pos.z > m.pos.z - m.hw && a.pos.z < m.pos.z + m.hw) {
+          hurtMob(m, Math.ceil(speed * 0.13) + (a.charge > 0.9 ? 1 : 0), player.pos);
+          advance('sniper');
+          gone = true;
+          break;
+        }
+      }
+      if (gone) break;
+      if (isSolid(Math.floor(a.pos.x), Math.floor(a.pos.y), Math.floor(a.pos.z))) {
+        a.pos.addScaledVector(a.vel, -dt / n);
+        a.stuck = true; a.age = 0;
+        sfx('arrow');
+        break;
+      }
+    }
+    if (gone || a.age > 30) { scene.remove(a.mesh); arrows.splice(i, 1); continue; }
+    a.mesh.position.copy(a.pos);
+    a.mesh.lookAt(_aim.copy(a.pos).add(a.vel));
+  }
+}
+
+/* ══════════════════ 17. 生物：模型 ══════════════════ */
+const MOB_TYPES = {
+  pig:     { hw: 0.42, hh: 0.9, hp: 10, speed: 1.25, passive: true, drops: [[I.PORK, 1, 3]], sound: 'oink' },
+  cow:     { hw: 0.45, hh: 1.35, hp: 10, speed: 1.15, passive: true, drops: [[I.BEEF, 1, 3]], sound: 'moo' },
+  sheep:   { hw: 0.42, hh: 1.25, hp: 8, speed: 1.15, passive: true, drops: [[I.MUTTON, 1, 2]], sound: 'baa' },
+  chicken: { hw: 0.2, hh: 0.7, hp: 4, speed: 1.0, passive: true, drops: [[I.CHICKEN, 1, 1], [I.FEATHER, 0, 2]], sound: 'cluck' },
+  zombie:  { hw: 0.3, hh: 1.9, hp: 20, speed: 1.8, passive: false, drops: [[I.IRON_INGOT, 0, 1, 0.12], [I.COAL, 0, 1, 0.2]], sound: 'groan' },
+  creeper: { hw: 0.3, hh: 1.65, hp: 20, speed: 1.85, passive: false, drops: [[I.COAL, 0, 2, 0.5]], sound: null },
+};
+const SKIN = {
+  pig:     { base: '#f0a5a2', spots: '#e69693', dens: 0.3, leg: '#e89a97' },
+  cow:     { base: '#4a3526', spots: '#f2f2f0', dens: 0.3, leg: '#3a2a1e' },
+  sheep:   { base: '#ececec', spots: '#dcdcdc', dens: 0.3, leg: '#d8c0a8', head: '#d8c0a8' },
+  chicken: { base: '#f6f6f2', spots: '#e6e6e0', dens: 0.3 },
+  zombie:  { base: '#5f9a5a', spots: '#548c50', dens: 0.3, leg: '#3b3a8c', shirt: '#2f8fb8' },
+  creeper: { base: '#58b04a', spots: '#3f8f36', dens: 0.35 },
+};
+function shadeHex(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${Math.min(255, ((n >> 16) & 255) * k) | 0},${Math.min(255, ((n >> 8) & 255) * k) | 0},${Math.min(255, (n & 255) * k) | 0})`;
+}
+function paintSkin(ctx, base, spots, dens, seed) {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    px(ctx, x, y, shadeHex(vnoise(x * 0.5 + seed, y * 0.5 + seed * 2) < dens ? spots : base, 0.93 + vhash(x + seed, y) * 0.14));
+  }
+}
+function canvasTex(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = false;
+  return t;
+}
+const MOB_TEX = {};
+function mobTextures(type) {
+  if (MOB_TEX[type]) return MOB_TEX[type];
+  const S = SKIN[type], make = (base, dens, seed) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    paintSkin(c.getContext('2d'), base, S.spots, dens, seed);
+    return canvasTex(c);
+  };
+  const tx = { body: make(S.base, S.dens, 1), leg: make(S.leg || S.base, S.dens * 0.5, 2), head: make(S.head || S.base, S.dens, 3) };
+  if (S.shirt) tx.shirt = make(S.shirt, 0.3, 4);
+  // 脸：皮肤 + 五官（画在头的 -Z 面上）
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const ctx = c.getContext('2d');
+  paintSkin(ctx, S.head || S.base, S.spots, S.dens, 9);
+  const E = '#141414', rect = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  if (type === 'pig') { rect(2, 5, 2, 2, E); rect(12, 5, 2, 2, E); rect(5, 9, 6, 4, '#e08a8a'); rect(6, 10, 1, 2, '#7a2e2e'); rect(9, 10, 1, 2, '#7a2e2e'); }
+  else if (type === 'cow') { rect(6, 0, 4, 7, '#f2f2f0'); rect(2, 5, 2, 2, E); rect(12, 5, 2, 2, E); rect(4, 11, 8, 5, '#e8b4b4'); rect(5, 12, 2, 2, '#9a5a5a'); rect(9, 12, 2, 2, '#9a5a5a'); }
+  else if (type === 'sheep') { rect(2, 5, 2, 2, E); rect(12, 5, 2, 2, E); rect(5, 11, 6, 5, '#e8c8b8'); }
+  else if (type === 'chicken') { rect(3, 6, 2, 2, E); rect(11, 6, 2, 2, E); }
+  else if (type === 'zombie') { rect(3, 6, 3, 2, E); rect(10, 6, 3, 2, E); rect(7, 8, 2, 2, '#3f7040'); rect(5, 11, 6, 2, '#2a2a2a'); }
+  else if (type === 'creeper') { rect(2, 4, 4, 4, E); rect(10, 4, 4, 4, E); rect(6, 8, 4, 6, E); rect(4, 10, 2, 5, E); rect(10, 10, 2, 5, E); }
+  tx.face = canvasTex(c);
+  MOB_TEX[type] = tx;
+  return tx;
+}
+function mkPart(w, h, d, mat, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(x, y, z), mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+const L4 = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+// 方块拼成的生物模型：模型正面朝 -Z，腿和头以关节为枢轴
+function buildMob(type) {
+  const tx = mobTextures(type), mats = [];
+  const mat = (tex) => { const m = new THREE.MeshLambertMaterial({ map: tex }); mats.push(m); return m; };
+  const col = (c) => { const m = new THREE.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
+  const headMats = (tex, face) => { const side = mat(tex), f = mat(face); return [side, side, side, side, side, f]; };
+  const g = new THREE.Group(), legs = [], arms = [];
+  let head;
+  const mkHead = (w, h, d, x, y, z, m6) => { head = new THREE.Group(); head.position.set(x, y, z); head.add(mkPart(w, h, d, m6, 0, h / 2, -d / 2 + 0.06)); g.add(head); };
+  const mkLeg = (w, h, d, x, y, z, m) => { const leg = new THREE.Group(); leg.position.set(x, y, z); leg.add(mkPart(w, h, d, m, 0, -h / 2, 0)); g.add(leg); legs.push(leg); };
+  if (type === 'pig') {
+    const body = mat(tx.body), legM = mat(tx.leg);
+    g.add(mkPart(0.62, 0.5, 1.0, body, 0, 0.625, 0));
+    mkHead(0.5, 0.5, 0.5, 0, 0.6, -0.5, headMats(tx.head, tx.face));
+    head.add(mkPart(0.26, 0.2, 0.08, col('#e08a8a'), 0, 0.03, -0.54));
+    for (const [sx, sz] of L4) mkLeg(0.24, 0.375, 0.24, sx * 0.19, 0.375, sz * 0.31, legM);
+  } else if (type === 'cow') {
+    const body = mat(tx.body), legM = mat(tx.leg);
+    g.add(mkPart(0.75, 0.72, 1.2, body, 0, 1.11, 0));
+    g.add(mkPart(0.5, 0.14, 0.7, col('#e8b4b4'), 0, 0.77, 0.12));
+    mkHead(0.5, 0.5, 0.42, 0, 1.15, -0.6, headMats(tx.head, tx.face));
+    head.add(mkPart(0.1, 0.1, 0.1, col('#d8d8d0'), -0.26, 0.47, -0.1));
+    head.add(mkPart(0.1, 0.1, 0.1, col('#d8d8d0'), 0.26, 0.47, -0.1));
+    for (const [sx, sz] of L4) mkLeg(0.25, 0.75, 0.25, sx * 0.25, 0.75, sz * 0.42, legM);
+  } else if (type === 'sheep') {
+    const wool = mat(tx.body), legM = mat(tx.leg);
+    g.add(mkPart(0.78, 0.72, 1.05, wool, 0, 0.98, 0));
+    mkHead(0.42, 0.42, 0.42, 0, 0.98, -0.5, headMats(tx.head, tx.face));
+    head.add(mkPart(0.5, 0.2, 0.46, wool, 0, 0.46, 0.04));
+    for (const [sx, sz] of L4) mkLeg(0.2, 0.62, 0.2, sx * 0.25, 0.62, sz * 0.36, legM);
+  } else if (type === 'chicken') {
+    const body = mat(tx.body), legM = col('#e8b83a');
+    g.add(mkPart(0.38, 0.38, 0.52, body, 0, 0.51, 0));
+    g.add(mkPart(0.06, 0.26, 0.4, body, -0.22, 0.52, 0), mkPart(0.06, 0.26, 0.4, body, 0.22, 0.52, 0));
+    mkHead(0.26, 0.36, 0.2, 0, 0.62, -0.24, headMats(tx.head, tx.face));
+    head.add(mkPart(0.16, 0.08, 0.14, col('#f0b028'), 0, 0.18, -0.26));
+    head.add(mkPart(0.1, 0.1, 0.08, col('#d82828'), 0, 0.05, -0.24));
+    mkLeg(0.06, 0.3, 0.14, -0.1, 0.3, 0.02, legM);
+    mkLeg(0.06, 0.3, 0.14, 0.1, 0.3, 0.02, legM);
+  } else if (type === 'zombie') {
+    const skin = mat(tx.body), shirt = mat(tx.shirt), pants = mat(tx.leg);
+    g.add(mkPart(0.5, 0.75, 0.25, shirt, 0, 1.125, 0));
+    mkHead(0.5, 0.5, 0.5, 0, 1.5, 0, headMats(tx.head, tx.face));
+    mkLeg(0.24, 0.75, 0.24, -0.125, 0.75, 0, pants);
+    mkLeg(0.24, 0.75, 0.24, 0.125, 0.75, 0, pants);
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Group();
+      arm.position.set(sx * 0.37, 1.42, 0);
+      arm.add(mkPart(0.24, 0.72, 0.24, skin, 0, -0.3, 0));
+      arm.rotation.x = Math.PI / 2 - 0.1;
+      g.add(arm);
+      arms.push(arm);
+    }
+  } else {
+    const skin = mat(tx.body);
+    g.add(mkPart(0.5, 0.75, 0.25, skin, 0, 0.75, 0));
+    mkHead(0.5, 0.5, 0.5, 0, 1.125, 0, headMats(tx.head, tx.face));
+    for (const [sx, sz] of L4) mkLeg(0.25, 0.375, 0.25, sx * 0.135, 0.375, sz * 0.2, skin);
+  }
+  return { g, head, legs, arms, mats };
+}
+
+/* ══════════════════ 18. 生物：行为 / 战斗 / 刷怪 ══════════════════ */
+const mobs = [];
+let shake = 0;
+function spawnMob(type, x, y, z) {
+  const T = MOB_TYPES[type], model = buildMob(type);
+  model.g.position.set(x, y, z);
+  scene.add(model.g);
+  const m = Object.assign({ type, T, pos: model.g.position, vel: new THREE.Vector3(), hw: T.hw, hh: T.hh, onGround: false, hp: T.hp,
+    yaw: rr(6.28), dir: rr(6.28), timer: rr(2), walking: false, walkT: 0, flee: 0, fuse: 0, hurtT: 0, flashed: false, dead: false, deadT: 0,
+    attackCd: rr(1.2, 0.3), phase: rr(6.28), fire: 0, lavaT: 0, voice: rr(10, 3), inWater: false, inLava: false }, model);
+  mobs.push(m);
+  return m;
+}
+function removeMob(m) {
+  const i = mobs.indexOf(m);
+  if (i >= 0) mobs.splice(i, 1);
+  scene.remove(m.g);
+  m.g.traverse((o) => o.geometry?.dispose());
+  for (const mt of m.mats) mt.dispose();
+}
+const yawToward = (from, to) => Math.atan2(from.x - to.x, from.z - to.z);
+function killMob(m) {
+  if (m.dead) return;
+  m.dead = true;
+  m.deadT = 0;
+  dropLoot(m.pos.x, m.pos.y + 0.4, m.pos.z, m.T.drops);
+  if (!m.T.passive) advance('hunter');
+}
+function hurtMob(m, dmg, src) {
+  if (m.dead) return;
+  m.hp -= dmg;
+  m.hurtT = 0.32;
+  const dx = m.pos.x - src.x, dz = m.pos.z - src.z, d = Math.hypot(dx, dz) || 1;
+  m.vel.x += (dx / d) * 6; m.vel.z += (dz / d) * 6;
+  m.vel.y = 4.2;
+  sfx('hit');
+  burst(m.pos.x, m.pos.y + m.hh * 0.6, m.pos.z, T.poppy, 9, 3, 2);
+  if (m.T.passive) { m.flee = 3.5; if (m.T.sound) sfx(m.T.sound); }
+  if (m.hp <= 0) killMob(m);
+}
+function attackMob(m) {
+  if (player.attackCd > 0 || player.dead) return;
+  const s = held(), it = s ? ITEMS[s.id] : null;
+  player.attackCd = it && it.slow ? 0.8 : 0.45;
+  swing = 0;
+  hurtMob(m, it && it.tool ? it.dmg : 1, player.pos);
+  if (it && it.tool) wearHeld(1);
+  player.food = Math.max(0, player.food - 0.02);
+}
+// 苦力怕自爆：炸掉一圈方块、伤害周围的玩家和生物
+function explode(x, y, z, r, self) {
+  sfx('boom');
+  const batch = new Set(), r2 = r * r;
+  for (let dx = -Math.ceil(r); dx <= r; dx++) for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dz = -Math.ceil(r); dz <= r; dz++) {
+    if (dx * dx + dy * dy + dz * dz > r2) continue;
+    const bx = Math.floor(x) + dx, by = Math.floor(y) + dy, bz = Math.floor(z) + dz, b = world.getBlock(bx, by, bz);
+    if (!b || b === B.BEDROCK || FLUID[b]) continue;
+    world.setBlock(bx, by, bz, 0, batch);
+    if (Math.random() < 0.25) for (const [id, n] of blockDrops(b)) spawnDrop(bx + 0.5, by + 0.5, bz + 0.5, id, n);
+  }
+  world.flush(batch);
+  burst(x, y, z, T.lava, 70, 10, 7);
+  const reach = r * 2.6, c = new THREE.Vector3(x, y, z);
+  const pd = player.pos.distanceTo(c);
+  if (pd < reach) { hurtPlayer(Math.round((1 - pd / reach) * 17), c); player.vel.y += 5; }
+  for (const m of [...mobs]) {
+    if (m.dead || m === self) continue;
+    const d = m.pos.distanceTo(c);
+    if (d < reach) { m.hp -= Math.round((1 - d / reach) * 17); m.hurtT = 0.32; if (m.hp <= 0) killMob(m); }
+  }
+  shake = 0.7;
+  if (self) removeMob(self);
+}
+function updateMob(m, dt) {
+  if (m.dead) {
+    m.deadT += dt;
+    m.g.rotation.z = Math.min(1, m.deadT / 0.35) * Math.PI * 0.5;
+    if (m.deadT > 0.9) for (const mt of m.mats) { mt.transparent = true; mt.opacity = Math.max(0, 1 - (m.deadT - 0.9) / 0.4); }
+    if (m.deadT > 1.3) removeMob(m);
+    return;
+  }
+  m.hurtT = Math.max(0, m.hurtT - dt);
+  m.attackCd = Math.max(0, m.attackCd - dt);
+  const flash = m.hurtT > 0;
+  if (flash !== m.flashed) { m.flashed = flash; for (const mt of m.mats) mt.emissive.setHex(flash ? 0x8a1010 : 0x000000); }
+  const MT = m.T, p = m.pos;
+  const distP = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+  m.timer -= dt;
+  let speed = 0;
+  const wander = (sp) => {
+    if (m.timer <= 0) {
+      m.timer = rr(4.5, 1.5);
+      if (rand() < 0.6) { m.walking = true; m.dir = rr(6.28); m.walkT = rr(3, 1); } else m.walking = false;
+    }
+    if (m.walking) { speed = sp; if ((m.walkT -= dt) <= 0) m.walking = false; }
+  };
+  if (MT.passive) {
+    if (m.flee > 0 && distP < 14) { m.flee -= dt; m.dir = yawToward(player.pos, p); speed = MT.speed * 2.3; }
+    else wander(MT.speed);
+  } else {
+    const range = m.type === 'zombie' ? 22 : 16;
+    if (!player.dead && distP < range) {
+      m.dir = yawToward(p, player.pos);
+      m.walking = true;
+      speed = MT.speed;
+      if (m.type === 'zombie') {
+        if (distP < 1.4 && Math.abs(player.pos.y - p.y) < 1.8 && m.attackCd <= 0) { m.attackCd = 1.1; hurtPlayer(3, p); }
+      } else {
+        // 苦力怕：贴近后点燃引信，玩家拉开距离则熄灭
+        if (distP < 3.2) {
+          if (m.fuse === 0) sfx('hiss');
+          m.fuse += dt;
+          speed = 0;
+          if (m.fuse > 1.5) { explode(p.x, p.y + 0.8, p.z, 2.6, m); return; }
+          if (rand() < dt * 24) burst(p.x, p.y + 1.4, p.z, T.lava, 2, 1.2, 1.6);
+        } else m.fuse = Math.max(0, m.fuse - dt * 2);
+      }
+    } else { m.fuse = Math.max(0, m.fuse - dt); wander(MT.speed * 0.5); }
+    // 僵尸在白天的露天会着火
+    if (m.type === 'zombie' && dayF > 0.7 && world.lightAt(Math.floor(p.x), Math.floor(p.y + 1.5), Math.floor(p.z)) >= 1 && !m.inWater) {
+      m.fire += dt;
+      if (rand() < dt * 16) burst(p.x, p.y + 1.4, p.z, T.lava, 2, 1, 2.6);
+      if (m.fire > 0.8) { m.fire = 0; m.hp -= 2; m.hurtT = 0.25; if (m.hp <= 0) { killMob(m); return; } }
+    }
+  }
+  m.yaw += wrapAngle(m.dir - m.yaw) * Math.min(1, dt * 7);
+
+  const feet = blockAt(p.x, p.y + 0.2, p.z), bodyB = blockAt(p.x, p.y + m.hh * 0.6, p.z);
+  m.inWater = feet === B.WATER || bodyB === B.WATER;
+  m.inLava = feet === B.LAVA || bodyB === B.LAVA;
+  const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw);
+  const sp = speed * (m.inWater || m.inLava ? 0.5 : 1), blend = 1 - Math.exp(-8 * dt);
+  m.vel.x += (-sy * sp - m.vel.x) * blend;
+  m.vel.z += (-cy * sp - m.vel.z) * blend;
+  if (m.inWater || m.inLava) { m.vel.y = clamp(m.vel.y + 10 * dt, -2, 2.4); }
+  else m.vel.y = Math.max(m.vel.y - 30 * dt, -50);
+  const wall = moveEnt(m, dt, 0.35);
+  if (wall && m.onGround && speed > 0) m.vel.y = 7.6;       // 被台阶挡住就跳上去
+  // 漫步时的悬崖回避：前面是深坑或流体就掉头
+  if (MT.passive && speed > 0 && m.flee <= 0) {
+    m.lookT = (m.lookT || 0) - dt;
+    if (m.lookT <= 0) {
+      m.lookT = 0.3;
+      const ax = Math.floor(p.x - sy * 0.9), az = Math.floor(p.z - cy * 0.9), fy = Math.floor(p.y);
+      const b1 = world.getBlock(ax, fy - 1, az), b3 = world.getBlock(ax, fy - 3, az);
+      if (FLUID[b1] || (!SOLID[b1] && !SOLID[b3])) { m.dir += Math.PI * rr(1.2, 0.8); m.walking = true; m.walkT = rr(2, 1); }
+    }
+  }
+  if (m.inLava) {
+    m.lavaT += dt;
+    if (m.lavaT > 0.5) { m.lavaT = 0; m.hp -= 4; m.hurtT = 0.3; if (m.hp <= 0) { killMob(m); return; } }
+  }
+  if (p.y < -10) { removeMob(m); return; }
+  // 动画：四肢摆动、头转向、苦力怕引信时闪白并膨胀
+  const hs = Math.hypot(m.vel.x, m.vel.z);
+  m.phase += hs * dt * 3.4;
+  const amp = Math.sin(m.phase) * 0.75 * Math.min(1, hs / 1.2);
+  m.legs.forEach((leg, i) => { leg.rotation.x = (i === 0 || i === 3) ? amp : -amp; });
+  m.arms.forEach((arm) => { arm.rotation.x = Math.PI / 2 - 0.1 + Math.sin(m.phase) * 0.14; });
+  const wantHead = (!MT.passive || distP < 5) && !player.dead ? clamp(wrapAngle(yawToward(p, player.pos) - m.yaw), -1.1, 1.1) : 0;
+  m.head.rotation.y += (wantHead - m.head.rotation.y) * Math.min(1, dt * 6);
+  m.head.rotation.x = MT.passive && m.walking && rand() < 0.004 ? rr(0.5, 0.15) : m.head.rotation.x * (1 - Math.min(1, dt * 4));
+  if (m.fuse > 0) {
+    const s = 1 + m.fuse * 0.16;
+    m.g.scale.set(s, s, s);
+    const white = Math.sin(m.fuse * 26) > 0;
+    for (const mt of m.mats) mt.emissive.setHex(white ? 0xffffff : 0x000000);
+  }
+  m.g.rotation.y = m.yaw;
+  m.voice -= dt;
+  if (m.voice <= 0) { m.voice = rr(12, 4); if (MT.sound && distP < 22) sfx(MT.sound); }
+}
+
+function nearTorch(x, y, z, r) {
+  const cx = x >> 4, cz = z >> 4;
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const c = world.chunks.get(world.key(cx + dx, cz + dz));
+    if (!c || !c.torches.size) continue;
+    for (const t of c.torches.values()) if (Math.hypot(t[0] - x, t[1] - y, t[2] - z) < r) return true;
+  }
+  return false;
+}
+// 从上往下找到第一个实心方块的上表面；水面 / 岩浆面返回 -1
+function surfaceTop(x, z) {
+  if (!world.chunks.has(world.key(x >> 4, z >> 4))) return null;
+  for (let y = HEIGHT - 2; y > 0; y--) {
+    const b = world.getBlock(x, y, z);
+    if (b && !BLOCKS[b].cross && !BLOCKS[b].torch) return FLUID[b] ? -1 : y + 1;
+  }
+  return null;
+}
+function trySpawn(hostile, minD, maxD) {
+  const a = Math.random() * Math.PI * 2, d = minD + Math.random() * (maxD - minD);
+  const x = Math.floor(player.pos.x + Math.cos(a) * d), z = Math.floor(player.pos.z + Math.sin(a) * d);
+  const top = surfaceTop(x, z);
+  if (!hostile) {
+    if (top === null || top < 0 || world.getBlock(x, top - 1, z) !== B.GRASS || world.getBlock(x, top, z) !== 0 || world.getBlock(x, top + 1, z) !== 0) return;
+    const type = ['pig', 'cow', 'sheep', 'chicken'][(Math.random() * 4) | 0], n = 2 + ((Math.random() * 2) | 0);
+    for (let i = 0; i < n; i++) {
+      const m = spawnMob(type, x + 0.5 + rr(2, -2), top + 0.1, z + 0.5 + rr(2, -2));
+      for (let j = 0; j < 4 && overlaps(m); j++) m.pos.y += 1;
+    }
+    return;
+  }
+  let y;
+  if (night > 0.6 && top !== null && top > 0) y = top;                       // 夜晚的地表
+  else {                                                                      // 或漆黑的矿洞
+    const h = top === null || top < 0 ? 60 : top - 1;
+    y = 6 + ((Math.random() * Math.max(1, h - 16)) | 0);
+    const below = world.getBlock(x, y - 1, z);
+    if (!SOLID[below] || FLUID[below] || world.lightAt(x, y, z) > 0.5 || nearTorch(x, y, z, 8)) return;
+  }
+  if (world.getBlock(x, y, z) !== 0 || world.getBlock(x, y + 1, z) !== 0 || nearTorch(x, y, z, 8)) return;
+  spawnMob(Math.random() < 0.68 ? 'zombie' : 'creeper', x + 0.5, y + 0.05, z + 0.5);
+}
+let spawnTimer = 0;
+function updateSpawning(dt) {
+  spawnTimer -= dt;
+  if (spawnTimer > 0) return;
+  spawnTimer = 0.6;
+  let passive = 0, hostile = 0;
+  for (let i = mobs.length - 1; i >= 0; i--) {
+    const m = mobs[i], d = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z);
+    const loaded = world.chunks.has(world.key(Math.floor(m.pos.x) >> 4, Math.floor(m.pos.z) >> 4));
+    if (!loaded || d > (m.T.passive ? 76 : 58)) { removeMob(m); continue; }
+    if (m.T.passive) passive++; else hostile++;
+    // 远处的生物不投影：省下一半的绘制调用
+    const near = d < 26;
+    if (near !== m.shadowOn) { m.shadowOn = near; m.g.traverse((o) => { if (o.isMesh) o.castShadow = near; }); }
+  }
+  if (passive < 16 && Math.random() < 0.5) trySpawn(false, 16, 46);
+  if (hostile < 9 && Math.random() < 0.55) trySpawn(true, 22, 44);
+}
+function updateMobs(dt) {
+  for (let i = mobs.length - 1; i >= 0; i--) {
+    const m = mobs[i];
+    if (Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z) > 60) continue;   // 远处的先冻结
+    updateMob(m, dt);
+  }
+}
+
+
+/* ══════════════════ 19. 挖掘 / 放置 / 使用 ══════════════════ */
+let swing = 1;   // 手持物品挥动进度 0..1
+// 挖掘耗时与是否掉落：正确的工具更快；需要工具的方块没有达标工具就不掉落
+function miningInfo(id) {
+  const b = BLOCKS[id];
+  if (b.hard < 0) return { time: Infinity, canDrop: false, wears: false };
+  const s = held(), tool = s ? ITEMS[s.id].tool : null, tier = s ? ITEMS[s.id].tier : 0;
+  let speed = 1, proper = !b.tool || !b.minTier;
+  if (tool && tool === b.tool) { speed = TIERS[tier].speed; proper = true; }
+  if (tool === 'sword') { if (id === B.COBWEB) speed = 15; else if (id === B.LEAVES || b.cross) speed = 4; }
+  return {
+    time: (b.hard * (proper ? 1.5 : b.minTier ? 5 : 1.5) / speed) * 0.8,
+    canDrop: !b.minTier || (tool === b.tool && tier >= b.minTier),
+    wears: !!tool && b.hard >= 1,
+  };
+}
+function intersectsPlayer(x, y, z) {
+  const p = player.pos;
+  return x + 1 > p.x - P_HALF && x < p.x + P_HALF && y + 1 > p.y && y < p.y + P_HEIGHT && z + 1 > p.z - P_HALF && z < p.z + P_HALF;
+}
+function breakBlock(x, y, z, canDrop = true) {
+  const id = world.getBlock(x, y, z);
+  if (!id || BLOCKS[id].hard < 0) return;
+  const info = BLOCKS[id];
+  if (id === B.FURNACE) {
+    const f = furnaces.get(fkey(x, y, z));
+    if (f) { for (const s of [f.in, f.fuel, f.out]) if (s) spawnDrop(x + 0.5, y + 0.5, z + 0.5, s.id, s.n, s.dur); furnaces.delete(fkey(x, y, z)); if (openFurnace === f) closeUI(); }
+  }
+  world.setBlock(x, y, z, 0);
+  spawnParticles(x, y, z, tileFor(id, 0), 22);
+  if (canDrop) for (const [di, n] of blockDrops(id)) spawnDrop(x + 0.5, y + 0.4, z + 0.5, di, n);
+  // 上面的花草 / 火把失去支撑也掉下来
+  if (BLOCKS[world.getBlock(x, y + 1, z)]?.floor) breakBlock(x, y + 1, z, true);
+  sfx('break');
+}
+function finishBreak(m) {
+  mining = null;
+  crackMesh.visible = false;
+  breakBlock(m.x, m.y, m.z, m.canDrop);
+  if (m.wears) wearHeld(1);
+  player.food = Math.max(0, player.food - 0.01);
+  input.cool = 0.1;
+  updateTarget();
+}
+function updateMining(dt) {
+  input.cool = Math.max(0, input.cool - dt);
+  player.attackCd = Math.max(0, player.attackCd - dt);
+  if (input.place && !ui) { input.placeTimer -= dt; if (input.placeTimer <= 0) { input.placeTimer = 0.24; useItem(); } }
+  const busy = player.bowCharge >= 0 || player.eatT > 0 || ui;
+  if (!input.mine || input.cool > 0 || busy || player.dead) { mining = null; crackMesh.visible = false; return; }
+  if (targetMob) {
+    if (player.attackCd <= 0) attackMob(targetMob);
+    mining = null; crackMesh.visible = false;
+    return;
+  }
+  if (!target) { mining = null; crackMesh.visible = false; return; }
+  if (!mining || mining.x !== target.x || mining.y !== target.y || mining.z !== target.z) {
+    mining = { x: target.x, y: target.y, z: target.z, progress: 0, ...miningInfo(target.id) };
+  }
+  if (!isFinite(mining.time)) { crackMesh.visible = false; return; }
+  mining.progress += dt / mining.time;
+  swing = Math.min(swing, 0.35);
+  if (rand() < dt * 9) sfx('dig');
+  if (mining.progress >= 1) { finishBreak(mining); return; }
+  crackMesh.geometry = crackGeos[Math.min(4, (mining.progress * 5) | 0)];
+  crackMesh.position.set(mining.x + 0.5, mining.y + 0.5, mining.z + 0.5);
+  crackMesh.visible = true;
+}
+// 松开左键：软方块（草、泥土、沙等）点一下就直接挖掉；硬方块必须按住挖完
+function releaseMine() {
+  input.mine = false;
+  if (state === 'playing' && !ui && mining && mining.time <= 0.4) finishBreak(mining);
+  mining = null;
+  crackMesh.visible = false;
+}
+// 中键：选中准星方块的对应物品
+function pickBlock() {
+  if (!target) return;
+  const id = blockDrops(target.id)[0]?.[0];
+  if (id === undefined) return;
+  const i = inv.findIndex((s) => s && s.id === id);
+  if (i >= 0 && i < 9) selectSlot(i);
+}
+
+function placeBlock(id) {
+  if (!target) return;
+  const info = BLOCKS[id];
+  const rep = target.id === B.TALLGRASS;
+  const x = rep ? target.x : target.x + target.nx, y = rep ? target.y : target.y + target.ny, z = rep ? target.z : target.z + target.nz;
+  const cur = world.getBlock(x, y, z);
+  if (cur !== 0 && cur !== B.WATER && cur !== B.TALLGRASS) return;
+  if (info.floor && (target.ny !== 1 || !OPAQUE[target.id])) return;            // 花草和火把只能放在实心方块顶面
+  if (SOLID[id]) {
+    if (intersectsPlayer(x, y, z)) return;
+    for (const m of mobs) {
+      if (m.dead) continue;
+      if (x + 1 > m.pos.x - m.hw && x < m.pos.x + m.hw && z + 1 > m.pos.z - m.hw && z < m.pos.z + m.hw && y + 1 > m.pos.y && y < m.pos.y + m.hh) return;
+    }
+  }
+  world.setBlock(x, y, z, id);
+  if (!player.creative) {
+    const s = inv[slot];
+    s.n--;
+    if (s.n <= 0) inv[slot] = null;
+  }
+  hudDirty = true;
+  sfx('place');
+  swing = 0;
+  updateTarget();
+  setHandItem();
+}
+function useItem() {
+  if (player.dead || ui) return;
+  const s = held(), it = s ? ITEMS[s.id] : null;
+  if (target && BLOCKS[target.id].use && (!s || it.block === undefined)) { openUI(BLOCKS[target.id].use, target); return; }
+  if (!s) return;
+  if (it.food > 0 && player.food < 20) { player.eatT = 1.2; return; }
+  if (it.bow) { if (player.bowCharge < 0 && countItem(I.ARROW) > 0) player.bowCharge = 0; return; }
+  if (it.block !== undefined) placeBlock(it.block);
+}
+function releaseUse() {
+  input.place = false;
+  if (player.eatT > 0 && player.eatT < 1.05) { player.eatT = 0; setHandItem(); }   // 没吃完就松手
+  if (player.bowCharge >= 0.15) {
+    shootArrow(Math.min(1, player.bowCharge));
+    consumeItem(I.ARROW, 1);
+    wearHeld(1);
+  }
+  player.bowCharge = -1;
+}
+function finishEat() {
+  const s = held(), it = s ? ITEMS[s.id] : null;
+  player.eatT = 0;
+  if (!it || !it.food) return;
+  player.food = Math.min(20, player.food + it.food);
+  if (it.heal) player.health = Math.min(20, player.health + it.heal);
+  s.n--;
+  if (s.n <= 0) inv[slot] = null;
+  sfx('pickup');
+  showHint('吃掉了 ' + it.name);
+  setHandItem();
+  hudDirty = true;
+}
+
+/* ══════════════════ 20. 生存：生命 / 饥饿 / 伤害 ══════════════════ */
+let flashTimer = 0;
+function hurtPlayer(dmg, src) {
+  if (player.creative || player.dead || player.hurtCd > 0 || dmg <= 0) return;
+  player.health = Math.max(0, player.health - dmg);
+  player.hurtCd = 0.5;
+  flashTimer = 0.25;
+  shake = Math.min(0.5, 0.12 + dmg * 0.02);
+  sfx('hurt');
+  if (src) {
+    const dx = player.pos.x - src.x, dz = player.pos.z - src.z, d = Math.hypot(dx, dz) || 1;
+    player.vel.x += (dx / d) * 7; player.vel.z += (dz / d) * 7;
+    player.vel.y = Math.max(player.vel.y, 4.5);
+  }
+  hudDirty = true;
+  if (player.health <= 0) die();
+}
+function dropStack(s, p) {
+  spawnDrop(p.x, p.y + 1, p.z, s.id, s.n, s.dur, new THREE.Vector3(rr(3, -3), rr(5, 2), rr(3, -3)));
+}
+function die() {
+  if (player.dead) return;
+  player.dead = true;
+  state = 'dead';
+  input.mine = input.place = false;
+  player.bowCharge = -1; player.eatT = 0;
+  mining = null; crackMesh.visible = false;
+  // 物品散落在死亡地点
+  for (let i = 0; i < 36; i++) if (inv[i]) { dropStack(inv[i], player.pos); inv[i] = null; }
+  for (let i = 0; i < 9; i++) if (craftGrid[i]) { dropStack(craftGrid[i], player.pos); craftGrid[i] = null; }
+  if (cursor) { dropStack(cursor, player.pos); cursor = null; }
+  if (ui) closeUI(true);
+  document.exitPointerLock?.();
+  document.body.classList.remove('playing');
+  showOverlay('dead');
+  setHandItem();
+  hudDirty = true;
+}
+function updateSurvival(dt) {
+  player.playTime += dt;
+  player.hurtCd = Math.max(0, player.hurtCd - dt);
+  if (player.creative) {
+    player.food = 20; player.health = 20; player.burn = 0; player.lavaT = 0;
+    player.regenTimer = 0; player.starveTimer = 0;
+    return;
+  }
+  // 饥饿只在活动时消耗：疾跑 > 行走 > 待机
+  const moving = Math.hypot(player.vel.x, player.vel.z) > 0.5;
+  player.foodTimer += dt * (player.sprinting ? 0.3 : moving ? 0.03 : 0.003);
+  if (player.foodTimer >= 1) { player.foodTimer = 0; player.food = Math.max(0, player.food - 1); hudDirty = true; }
+  if (player.food >= 18 && player.health < 20) {
+    player.regenTimer += dt;
+    if (player.regenTimer >= 3) { player.regenTimer = 0; player.health += 1; player.foodTimer += 0.5; hudDirty = true; }
+  }
+  if (player.food <= 0) {
+    player.starveTimer += dt;
+    if (player.starveTimer >= 4) { player.starveTimer = 0; if (player.health > 2) hurtPlayer(1); }
+  }
+  // 岩浆与着火
+  if (player.inLava) { player.burn = 2.5; player.lavaT = (player.lavaT || 0) + dt; if (player.lavaT > 0.5) { player.lavaT = 0; hurtPlayer(4); } }
+  if (player.burn > 0) {
+    player.burn -= dt;
+    if (player.inWater) player.burn = 0;
+    player.fireT = (player.fireT || 0) + dt;
+    if (player.fireT > 1) { player.fireT = 0; hurtPlayer(1); }
+    if (rand() < dt * 22) burst(camera.position.x + rr(0.4, -0.4), camera.position.y - 0.6, camera.position.z + rr(0.4, -0.4), T.lava, 1, 0.6, 2);
+  }
+  // 进食
+  if (player.eatT > 0) {
+    player.eatT -= dt;
+    if (rand() < dt * 7) sfx('eat');
+    if (player.eatT <= 0) finishEat();
+  }
+  if (player.bowCharge >= 0) player.bowCharge = Math.min(1.3, player.bowCharge + dt);
+}
+
+function updatePlayer(dt) {
+  const p = player;
+  p.inWater = fluidAt(p.pos.x, p.pos.y + 0.3, p.pos.z, B.WATER) || fluidAt(p.pos.x, p.pos.y + 1.0, p.pos.z, B.WATER);
+  p.inLava = fluidAt(p.pos.x, p.pos.y + 0.3, p.pos.z, B.LAVA) || fluidAt(p.pos.x, p.pos.y + 1.0, p.pos.z, B.LAVA);
+  p.inWeb = !p.creative && (blockAt(p.pos.x, p.pos.y + 0.9, p.pos.z) === B.COBWEB || blockAt(p.pos.x, p.pos.y + 0.1, p.pos.z) === B.COBWEB);
+  const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
+  const s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  let dx = -sy * f + cy * s, dz = -cy * f - sy * s;
+  const len = Math.hypot(dx, dz);
+  if (len > 1e-6 && !p.creative) { dx = (dx / len); dz = (dz / len); }
+
+  if (p.creative) {
+    // 创造模式：自由飞行，无重力、无浮力、无坠落伤害，也不受蛛网减速
+    p.sprinting = !!(k('ControlLeft') || k('ControlRight'));
+    const sp = p.sprinting ? 26 : 11;
+    const dl = Math.hypot(dx, dz);
+    if (dl > 1e-6) { dx = dx / dl * sp; dz = dz / dl * sp; }
+    const up = (k('Space') ? 1 : 0) - ((k('ShiftLeft') || k('ShiftRight')) ? 1 : 0);
+    const accel = 1 - Math.exp(-10 * dt);
+    p.vel.x += (dx - p.vel.x) * accel;
+    p.vel.z += (dz - p.vel.z) * accel;
+    p.vel.y += (up * sp - p.vel.y) * accel;
+    p.fallDist = 0;
+    p.bowCharge = p.bowCharge < 0 ? -1 : p.bowCharge;
+  } else {
+    p.sprinting = (k('ShiftLeft') || k('ShiftRight')) && f > 0 && p.food > 6 && !p.inWater && !p.inLava && p.bowCharge < 0;
+    let speed = p.sprinting ? 5.9 : 4.3;
+    if (p.inWater || p.inLava) speed *= 0.5;
+    if (p.food <= 0) speed *= 0.7;
+    if (p.inWeb) speed *= 0.12;
+    if (p.bowCharge >= 0) speed *= 0.35;
+    dx *= speed; dz *= speed;
+    const accel = p.inWeb ? 30 : p.inWater || p.inLava ? 6 : p.onGround ? 16 : 3.5;
+    const blend = 1 - Math.exp(-accel * dt);
+    p.vel.x += (dx - p.vel.x) * blend;
+    p.vel.z += (dz - p.vel.z) * blend;
+
+    if (p.inWeb) p.vel.y = clamp(p.vel.y, -0.5, 0.5);
+    else if (p.inWater || p.inLava) {
+      p.vel.y -= 8 * dt;
+      if (k('Space')) {
+        // 眼睛还埋在流体里才继续上浮；到液面后保持头露出来
+        if (fluidAt(p.pos.x, p.pos.y + P_EYE - 0.02, p.pos.z, p.inLava ? B.LAVA : B.WATER)) p.vel.y += 30 * dt;
+        else p.vel.y = Math.min(p.vel.y, 0);
+      }
+      p.vel.y = clamp(p.vel.y, -1.6, 3.0);
+      p.fallDist = 0;
+    } else {
+      p.vel.y = Math.max(p.vel.y - 30 * dt, -55);
+      if (k('Space') && p.onGround) { p.vel.y = 8.9; p.onGround = false; p.food = Math.max(0, p.food - 0.06); hudDirty = true; }
+    }
+    if (!p.onGround && p.vel.y < 0 && !p.inWeb) p.fallDist -= p.vel.y * dt;
+    if (p.inWeb) p.fallDist = 0;
+  }
+
+  const wasGround = p.onGround;
+  moveEnt(p, dt, 0.4);
+  // 兜底：万一因外部原因嵌进了方块，向上顶到最近的空位
+  for (let i = 0; i < 8 && overlaps(p); i++) p.pos.y = Math.floor(p.pos.y) + 1.001;
+  if (!p.creative && p.onGround && !wasGround) {
+    const dmg = Math.floor(p.fallDist - 3.2);
+    p.fallDist = 0;
+    if (dmg > 0) hurtPlayer(dmg);
+  }
+  if (p.pos.y < -20) { if (p.creative) teleportTo(spawnPoint.x, spawnPoint.y, spawnPoint.z); else respawn(); }
+
+  const hSpeed = Math.hypot(p.vel.x, p.vel.z);
+  const moving = hSpeed > 0.6 && p.onGround;
+  bobAmt += ((moving ? Math.min(1, hSpeed / 4.3) : 0) - bobAmt) * Math.min(1, dt * 9);
+  if (moving) bobT += dt * hSpeed * 2.1;
+
+  updateSurvival(dt);
+  updateTarget();
+  updateMining(dt);
+  updateDrops(dt);
+}
+
+/* ══════════════════ 21. 熔炉 ══════════════════ */
+const furnaces = new Map();
+const SMELT_TIME = 5;
+const SMELT = { [I.RAW_IRON]: I.IRON_INGOT, [I.RAW_GOLD]: I.GOLD_INGOT, [B.SAND]: B.GLASS, [B.COBBLE]: B.STONE, [B.LOG]: I.COAL,
+  [I.PORK]: I.PORK_C, [I.BEEF]: I.STEAK, [I.CHICKEN]: I.CHICKEN_C, [I.MUTTON]: I.MUTTON_C };
+const FUEL = { [I.COAL]: 8, [B.PLANKS]: 1.5, [B.LOG]: 1.5, [I.STICK]: 0.5, [B.CRAFTING]: 1.5 };
+const fkey = (x, y, z) => x + ',' + y + ',' + z;
+function furnaceAt(x, y, z) {
+  const k = fkey(x, y, z);
+  let f = furnaces.get(k);
+  if (!f) furnaces.set(k, (f = { in: null, fuel: null, out: null, burn: 0, burnMax: 1, prog: 0, k }));
+  return f;
+}
+function tickFurnaces(dt) {
+  for (const f of furnaces.values()) {
+    const can = f.in && SMELT[f.in.id] !== undefined && (!f.out || (f.out.id === SMELT[f.in.id] && f.out.n < 64));
+    if (f.burn <= 0 && can && f.fuel && FUEL[f.fuel.id]) {
+      f.burn = f.burnMax = FUEL[f.fuel.id] * SMELT_TIME;
+      f.fuel.n--;
+      if (f.fuel.n <= 0) f.fuel = null;
+      uiDirty = true;
+    }
+    if (f.burn > 0) {
+      f.burn -= dt;
+      if (can) {
+        f.prog += dt;
+        if (f.prog >= SMELT_TIME) {
+          f.prog = 0;
+          const o = SMELT[f.in.id];
+          f.in.n--;
+          if (f.in.n <= 0) f.in = null;
+          if (f.out) f.out.n++;
+          else f.out = { id: o, n: 1, dur: ITEMS[o].dur };
+          onObtain(o);
+          uiDirty = true;
+        }
+      } else f.prog = 0;
+    } else f.prog = Math.max(0, f.prog - dt * 2);
+  }
+}
+
+/* ══════════════════ 22. 合成配方 ══════════════════ */
+const craftGrid = new Array(9).fill(null);
+const RECIPES = [
+  { out: B.PLANKS, n: 4, less: [B.LOG] },
+  { out: I.STICK, n: 4, shape: ['P', 'P'], key: { P: B.PLANKS } },
+  { out: B.CRAFTING, n: 1, shape: ['PP', 'PP'], key: { P: B.PLANKS } },
+  { out: B.FURNACE, n: 1, shape: ['CCC', 'C.C', 'CCC'], key: { C: B.COBBLE } },
+  { out: B.TORCH, n: 4, shape: ['C', 'S'], key: { C: I.COAL, S: I.STICK } },
+  { out: I.BOW, n: 1, shape: [' #S', '# S', ' #S'], key: { '#': I.STICK, S: I.STRING } },
+  { out: I.ARROW, n: 4, shape: ['F', 'S', 'H'], key: { F: I.FLINT, S: I.STICK, H: I.FEATHER } },
+  { out: I.GAPPLE, n: 1, shape: ['GGG', 'GAG', 'GGG'], key: { G: I.GOLD_INGOT, A: I.APPLE } },
+];
+[[B.PLANKS, 'W'], [B.COBBLE, 'S'], [I.IRON_INGOT, 'I'], [I.DIAMOND, 'D']].forEach(([m, tag]) => {
+  RECIPES.push({ out: I[tag + '_PICK'], n: 1, shape: ['MMM', '.S.', '.S.'], key: { M: m, S: I.STICK } });
+  RECIPES.push({ out: I[tag + '_AXE'], n: 1, shape: ['MM', 'MS', '.S'], key: { M: m, S: I.STICK } });
+  RECIPES.push({ out: I[tag + '_SHOVEL'], n: 1, shape: ['M', 'S', 'S'], key: { M: m, S: I.STICK } });
+  RECIPES.push({ out: I[tag + '_SWORD'], n: 1, shape: ['M', 'M', 'S'], key: { M: m, S: I.STICK } });
+});
+// 配方需要的材料汇总：[物品, 数量]
+function recipeNeeds(r) {
+  const need = new Map();
+  for (const id of r.less || Object.values(r.key)) need.set(id, (need.get(id) || 0) + (r.less ? 1 : [...r.shape.join('')].filter((ch) => r.key[ch] === id).length));
+  return [...need];
+}
+function matchRecipe() {
+  const cells = craftGrid.map((s) => (s ? s.id : 0));
+  let x0 = 3, x1 = -1, y0 = 3, y1 = -1;
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) if (cells[y * 3 + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) return null;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, used = cells.filter((c) => c).sort((a, b) => a - b);
+  outer: for (const r of RECIPES) {
+    if (r.less) {
+      const want = [...r.less].sort((a, b) => a - b);
+      if (want.length === used.length && want.every((v, i) => v === used[i])) return r;
+      continue;
+    }
+    if (r.shape.length !== h || r.shape[0].length !== w) continue;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = r.shape[y][x], want = ch === '.' ? 0 : r.key[ch];
+      if (cells[(y0 + y) * 3 + x0 + x] !== want) continue outer;
+    }
+    return r;
+  }
+  return null;
+}
+function craftResult() {
+  const r = matchRecipe();
+  return r ? { id: r.out, n: r.n, dur: ITEMS[r.out].dur } : null;
+}
+// 消耗网格里每个格子的一个物品
+function consumeCraft() {
+  for (let i = 0; i < 9; i++) {
+    const s = craftGrid[i];
+    if (s) { s.n--; if (s.n <= 0) craftGrid[i] = null; }
+  }
+}
+function onCraft(id) {
+  if (OBTAIN[id]) advance(OBTAIN[id]);
+  if (CRAFT_ADVS[id]) advance(CRAFT_ADVS[id]);
+}
+
+/* ══════════════════ 23. 进度 ══════════════════ */
+const ADV = {
+  wood: ['木头！', B.LOG], planks: ['开工', B.PLANKS], table: ['工作台', B.CRAFTING], wpick: ['镐子时间', I.W_PICK],
+  cobble: ['石器时代', B.COBBLE], spick: ['更硬了', I.S_PICK], furnace: ['热腾腾', B.FURNACE], iron: ['获得铁锭', I.IRON_INGOT],
+  ipick: ['钻石在前方', I.I_PICK], diamond: ['钻石！', I.DIAMOND], dpick: ['神器', I.D_PICK], bow: ['弓箭手', I.BOW],
+  hunter: ['怪物猎人', I.I_SWORD], sniper: ['正中靶心', I.ARROW], gapple: ['金苹果', I.GAPPLE],
+};
+const advDone = new Set();
+const OBTAIN = { [B.LOG]: 'wood', [B.COBBLE]: 'cobble', [I.IRON_INGOT]: 'iron', [I.DIAMOND]: 'diamond', [I.GAPPLE]: 'gapple', [I.BOW]: 'bow' };
+const CRAFT_ADVS = { [B.PLANKS]: 'planks', [B.CRAFTING]: 'table', [B.FURNACE]: 'furnace', [I.W_PICK]: 'wpick', [I.S_PICK]: 'spick', [I.I_PICK]: 'ipick', [I.D_PICK]: 'dpick' };
+function advance(key) {
+  if (advDone.has(key) || !ADV[key]) return;
+  advDone.add(key);
+  toast('进度达成', ADV[key][0], ADV[key][1]);
+  sfx('adv');
+}
+function onObtain(id) {
+  if (OBTAIN[id]) advance(OBTAIN[id]);
+}
+
+
+/* ══════════════════ 24. HUD：快捷栏 / 生命 / 饥饿 / 提示 ══════════════════ */
+const $ = (id) => document.getElementById(id);
+const hotbarEl = $('hotbar'), hintEl = $('hint'), debugEl = $('debug'), tintEl = $('tint'), cursorEl = $('cursorItem');
+let hintTimer = 0;
+const slotEls = [];
+
+// 往槽位元素里画一个物品堆（子元素顺序：img、数量、耐久条）
+function paint(el, s) {
+  const img = el.firstChild, n = el.children[1], dur = el.children[2];
+  if (!s) { img.style.visibility = 'hidden'; n.textContent = ''; dur.style.display = 'none'; el.title = ''; return; }
+  img.style.visibility = 'visible';
+  img.src = iconURL(s.id);
+  n.textContent = s.n > 1 ? s.n : '';
+  const it = ITEMS[s.id], k = it.tool ? s.dur / it.dur : 1;
+  if (it.tool && k < 1) {
+    dur.style.display = 'block';
+    dur.firstChild.style.width = (k * 100) + '%';
+    dur.firstChild.style.background = k > 0.4 ? '#6ee05a' : '#e8603a';
+  } else dur.style.display = 'none';
+  el.title = it.name;
+}
+function buildHotbar() {
+  for (let i = 0; i < 9; i++) {
+    const d = document.createElement('div');
+    d.className = 'slot';
+    d.innerHTML = '<img alt=""><span class="count"></span><span class="dur"><i></i></span>';
+    const key = document.createElement('span');
+    key.className = 'key';
+    key.textContent = i + 1;
+    d.append(key);
+    hotbarEl.append(d);
+    slotEls.push(d);
+  }
+}
+function selectSlot(i) {
+  slot = i;
+  slotEls.forEach((el, j) => el.classList.toggle('active', j === i));
+  setHandItem();
+  const s = held();
+  showHint(s ? ITEMS[s.id].name : '空手');
+}
+function showHint(text) {
+  hintEl.textContent = text;
+  hintEl.style.opacity = 1;
+  hintTimer = 1.6;
+}
+
+const HEART = ['.##.##.', '#rr#rr#', '#rwrrr#', '#rrrrr#', '.#rrr#.', '..#r#..', '...#...'];
+const MEAT = ['..####.', '.#mmmm#', '#mmmmm#', '#mmm#..', '.#w##..', '#w#....', '.#.....'];
+function drawMeter(cv, value, map, pal) {
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < 10; i++) {
+    const st = value >= i * 2 + 2 ? 2 : value >= i * 2 + 1 ? 1 : 0;
+    map.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === '.') continue;
+        const off = ch !== '#' && (st === 0 || (st === 1 && x > 3));
+        ctx.fillStyle = off ? pal.off : pal[ch];
+        ctx.fillRect(i * 24 + x * 3, y * 3, 3, 3);
+      }
+    });
+  }
+}
+function updateHud() {
+  if (!hudDirty) return;
+  hudDirty = false;
+  drawMeter($('hearts'), Math.ceil(player.health), HEART, { '#': '#3a0a0a', r: '#e8332b', w: '#ff9a92', off: '#4a4a4a' });
+  drawMeter($('food'), Math.ceil(player.food), MEAT, { '#': '#3b1d08', m: '#c8762f', w: '#f2e6d0', off: '#4a4a4a' });
+  slotEls.forEach((el, i) => { el.classList.toggle('active', i === slot); paint(el, inv[i]); });
+}
+
+/* ══════════════════ 25. 背包 / 合成 / 熔炉 界面 ══════════════════ */
+let cursor = null, openFurnace = null, uiDirty = true;
+const craftEls = [];
+function mkSlot(parent, area, idx) {
+  // parent 自带 islot 类时（产出槽、熔炉槽）直接配置它，否则新建一个子元素
+  const el = parent.classList.contains('islot') ? parent : document.createElement('div');
+  el.className = parent.classList.contains('islot') ? parent.className : 'islot';
+  el.dataset.area = area;
+  el.dataset.idx = idx;
+  el.innerHTML = '<img alt=""><span class="n"></span><span class="dur"><i></i></span>';
+  if (el !== parent) parent.append(el);
+  return el;
+}
+function recipeTitle(r) {
+  const needs = recipeNeeds(r).map(([id, n]) => `${ITEMS[id].name}×${n}`).join('、');
+  return `${ITEMS[r.out].name}${r.n > 1 ? ' ×' + r.n : ''}\n需要：${needs}`;
+}
+function buildUI() {
+  document.querySelectorAll('[data-inv="main"]').forEach((g) => { for (let i = 9; i < 36; i++) mkSlot(g, 'inv', i); });
+  document.querySelectorAll('[data-inv="hot"]').forEach((g) => { for (let i = 0; i < 9; i++) mkSlot(g, 'inv', i); });
+  for (let i = 0; i < 9; i++) craftEls.push(mkSlot($('craftGrid'), 'craft', i));
+  mkSlot($('craftOut'), 'result', 0);
+  mkSlot($('fIn'), 'in', 0);
+  mkSlot($('fFuel'), 'fuel', 0);
+  mkSlot($('fOut'), 'out', 0);
+  RECIPES.forEach((r, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rbtn';
+    b.innerHTML = `<img alt="" src="${iconURL(r.out)}">`;
+    b.title = recipeTitle(r);
+    b.addEventListener('click', () => fillRecipe(i));
+    $('recipes').append(b);
+  });
+  for (const id of ['inv', 'furn']) {
+    $(id).addEventListener('mousedown', (e) => {
+      const el = e.target.closest('.islot');
+      if (!el) return;
+      e.preventDefault();
+      clickSlot(el.dataset.area, +el.dataset.idx, e.button, e.shiftKey);
+    });
+    $(id).addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  // 拉弓 / 进度条（准星下方）
+  const bar = document.createElement('div');
+  bar.id = 'charge';
+  bar.style.cssText = 'position:absolute;left:50%;top:calc(50% + 24px);width:64px;height:5px;margin-left:-32px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden;display:none';
+  bar.innerHTML = '<i style="display:block;height:100%;width:0;background:#fff"></i>';
+  $('hud').append(bar);
+}
+function getSlot(area, idx) {
+  if (area === 'inv') return inv[idx];
+  if (area === 'craft') return craftGrid[idx];
+  return openFurnace[area];
+}
+function setSlot(area, idx, v) {
+  if (area === 'inv') inv[idx] = v;
+  else if (area === 'craft') craftGrid[idx] = v;
+  else openFurnace[area] = v;
+}
+function clickSlot(area, idx, button, shift) {
+  if (area === 'result') { takeResult(shift); return; }
+  if (button !== 0 && button !== 2) return;
+  const s = getSlot(area, idx);
+  const furnaceSlot = openFurnace && area !== 'inv' && area !== 'craft';
+  if (furnaceSlot && cursor && ((area === 'out') || (area === 'in' && SMELT[cursor.id] === undefined) || (area === 'fuel' && FUEL[cursor.id] === undefined))) return;
+  if (shift && button === 0) { quickMove(area, idx); afterUI(); return; }
+  if (button === 0) {
+    if (!cursor && s) { cursor = s; setSlot(area, idx, null); }
+    else if (cursor && !s) { setSlot(area, idx, cursor); cursor = null; }
+    else if (cursor && s) {
+      if (cursor.id === s.id && !ITEMS[cursor.id].tool && s.n < ITEMS[s.id].stack) {
+        const mv = Math.min(cursor.n, ITEMS[s.id].stack - s.n);
+        s.n += mv; cursor.n -= mv;
+        if (cursor.n <= 0) cursor = null;
+      } else if (!(furnaceSlot && area === 'out')) { setSlot(area, idx, cursor); cursor = s; }
+    }
+  } else if (!(furnaceSlot && area === 'out')) {
+    if (!cursor && s) {
+      const take = Math.ceil(s.n / 2);
+      cursor = { ...s, n: take };
+      s.n -= take;
+      if (s.n <= 0) setSlot(area, idx, null);
+    } else if (cursor) {
+      if (!s) { setSlot(area, idx, { ...cursor, n: 1 }); cursor.n--; }
+      else if (s.id === cursor.id && !ITEMS[s.id].tool && s.n < ITEMS[s.id].stack) { s.n++; cursor.n--; }
+      if (cursor.n <= 0) cursor = null;
+    }
+  }
+  afterUI();
+}
+// Shift+左键：在快捷栏和背包之间搬运，或把熔炉 / 合成格里的东西收回背包
+function quickMove(area, idx) {
+  const s = getSlot(area, idx);
+  if (!s) return;
+  if (area !== 'inv') {
+    const left = addItem(s.id, s.n, s.dur);
+    if (left === 0) setSlot(area, idx, null); else s.n = left;
+    return;
+  }
+  const max = ITEMS[s.id].stack, [a, b] = idx < 9 ? [9, 36] : [0, 9];
+  let n = s.n;
+  if (max > 1) for (let i = a; i < b && n > 0; i++) { const t = inv[i]; if (t && t.id === s.id && t.n < max) { const mv = Math.min(n, max - t.n); t.n += mv; n -= mv; } }
+  for (let i = a; i < b && n > 0; i++) if (!inv[i]) { const take = Math.min(n, max); inv[i] = { ...s, n: take }; n -= take; }
+  if (n <= 0) inv[idx] = null; else s.n = n;
+}
+function takeResult(shift) {
+  for (let loop = shift ? 64 : 1; loop > 0; loop--) {
+    const r = matchRecipe();
+    if (!r) break;
+    const out = { id: r.out, n: r.n, dur: ITEMS[r.out].dur };
+    if (shift) { if (addItem(out.id, out.n, out.dur) > 0) break; }
+    else if (!cursor) cursor = out;
+    else if (cursor.id === out.id && !ITEMS[out.id].tool && cursor.n + out.n <= ITEMS[out.id].stack) cursor.n += out.n;
+    else break;
+    consumeCraft();
+    onCraft(out.id);
+    sfx('craft');
+  }
+  afterUI();
+}
+function canCraft(r) {
+  return recipeNeeds(r).every(([id, n]) => countItem(id) + craftGrid.reduce((a, s) => a + (s && s.id === id ? s.n : 0), 0) >= n);
+}
+// 点配方书：把材料从背包放进合成格
+function fillRecipe(i) {
+  const r = RECIPES[i];
+  if (ui !== 'inv') return;
+  if (!canCraft(r)) { showHint('材料不够：' + recipeNeeds(r).map(([id]) => ITEMS[id].name).join('、')); return; }
+  if (matchRecipe() !== r) {
+    for (let c = 0; c < 9; c++) {
+      const s = craftGrid[c];
+      if (!s) continue;
+      const left = addItem(s.id, s.n, s.dur);
+      if (left > 0) s.n = left; else craftGrid[c] = null;
+    }
+  }
+  const cells = [];
+  if (r.less) r.less.forEach((id, j) => cells.push([j, id]));
+  else r.shape.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') cells.push([y * 3 + x, r.key[ch]]); }));
+  for (const [c, id] of cells) {
+    const s = craftGrid[c];
+    if (s) continue;
+    const from = inv.findIndex((t) => t && t.id === id);
+    if (from < 0) break;
+    craftGrid[c] = { id, n: 1, dur: ITEMS[id].dur };
+    inv[from].n--;
+    if (inv[from].n <= 0) inv[from] = null;
+  }
+  sfx('place');
+  afterUI();
+}
+function afterUI() {
+  uiDirty = true;
+  hudDirty = true;
+  setHandItem();
+}
+function renderUI() {
+  uiDirty = false;
+  document.querySelectorAll('#inv .islot, #furn .islot').forEach((el) => {
+    const a = el.dataset.area;
+    paint(el, a === 'result' ? craftResult() : a === 'out' || a === 'in' || a === 'fuel' ? (openFurnace && openFurnace[a]) || null : getSlot(a, +el.dataset.idx));
+  });
+  [...$('recipes').children].forEach((b, i) => { const ok = canCraft(RECIPES[i]); b.classList.toggle('ok', ok); b.classList.toggle('no', !ok); });
+  if (cursor) {
+    cursorEl.style.display = 'block';
+    cursorEl.firstElementChild.src = iconURL(cursor.id);
+    cursorEl.lastElementChild.textContent = cursor.n > 1 ? cursor.n : '';
+  } else cursorEl.style.display = 'none';
+}
+function openUI(kind, target) {
+  if (ui || state !== 'playing') return;
+  initAudio();
+  ui = kind;
+  openFurnace = kind === 'furnace' && target ? furnaceAt(target.x, target.y, target.z) : null;
+  $(kind === 'furnace' ? 'furn' : 'inv').classList.add('open');
+  for (const c in keys) keys[c] = false;
+  input.mine = input.place = false;
+  player.eatT = 0; player.bowCharge = -1;
+  mining = null; crackMesh.visible = false;
+  if (locked) document.exitPointerLock();
+  document.body.classList.remove('playing');
+  afterUI();
+}
+function closeUI(silent) {
+  if (!ui) return;
+  for (let i = 0; i < 9; i++) {
+    const s = craftGrid[i];
+    if (!s) continue;
+    const left = addItem(s.id, s.n, s.dur);
+    if (left > 0) dropStack({ ...s, n: left }, player.pos);
+    craftGrid[i] = null;
+  }
+  if (cursor) { const left = addItem(cursor.id, cursor.n, cursor.dur); if (left > 0) dropStack({ ...cursor, n: left }, player.pos); cursor = null; }
+  ui = null;
+  openFurnace = null;
+  $('inv').classList.remove('open');
+  $('furn').classList.remove('open');
+  cursorEl.style.display = 'none';
+  document.body.classList.add('playing');
+  hudDirty = true;
+  setHandItem();
+  if (!silent && state === 'playing') requestLock();
+}
+function updateFurnaceUI() {
+  const f = openFurnace;
+  if (!f) return;
+  const arrow = $('fArrow');
+  arrow.firstElementChild.style.width = (f.prog / SMELT_TIME) * 30 + 'px';
+  arrow.classList.toggle('done', f.prog >= SMELT_TIME - 0.02);
+  $('flame').firstElementChild.style.height = (f.burn > 0 ? Math.min(1, f.burn / f.burnMax) : 0) * 100 + '%';
+}
+
+/* ══════════════════ 26. 进度提示 ══════════════════ */
+function toast(head, title, icon) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<img alt="" src="${iconURL(icon)}"><div><small></small><b></b></div>`;
+  el.querySelector('small').textContent = head;
+  el.querySelector('b').textContent = title;
+  $('toasts').append(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  setTimeout(() => el.classList.add('off'), 3800);
+  setTimeout(() => el.remove(), 4600);
+}
+
+/* ══════════════════ 27. 状态与界面流转 ══════════════════ */
+function showOverlay(mode) {
+  const t = $('ovTitle'), s = $('ovSub'), b = $('ovBtn'), keysEl = $('ovKeys'), cb = $('creativeBtn');
+  const stat = `存活 ${Math.floor(player.playTime)} 秒 · 击杀怪物 ${player.kills} 只`;
+  cb.style.display = 'none';
+  if (mode === 'menu') {
+    t.textContent = '体素世界'; t.classList.remove('dead');
+    s.innerHTML = '生存模式：空手开始 · 无限地形与矿洞 · 昼夜循环 · 生物与怪物<br>撸树 → 按 E 合成工具 → 挖矿烧炼 → 熬过夜晚';
+    s.className = 'wide';
+    b.textContent = '点击开始'; b.disabled = false; keysEl.style.display = 'grid';
+  } else if (mode === 'paused') {
+    t.textContent = '已暂停'; t.classList.remove('dead');
+    s.textContent = stat + (player.creative ? ' · 当前：创造模式（飞行）' : ' · 当前：生存模式'); s.className = '';
+    b.textContent = '点击继续'; b.disabled = false; keysEl.style.display = 'grid';
+    cb.textContent = player.creative ? '切回生存模式' : '切换到创造模式（飞行）';
+    cb.style.display = 'inline-block';
+  } else {
+    t.textContent = '你死了'; t.classList.add('dead');
+    s.innerHTML = `${stat}<br>物品散落在死亡地点，回去捡吧`; s.className = '';
+    b.textContent = '点击重生'; b.disabled = false; keysEl.style.display = 'none';
+  }
+}
+function enterPlay() {
+  state = 'playing';
+  document.body.classList.add('ingame', 'playing');
+  for (const c in keys) keys[c] = false;
+  input.mine = input.place = false;
+  mining = null;
+  hudDirty = true;
+}
+function pause() {
+  if (state !== 'playing' || ui) return;
+  state = 'paused';
+  document.body.classList.remove('playing');
+  showOverlay('paused');
+}
+let lockSeq = 0;
+function requestLock() {
+  const seq = ++lockSeq;
+  let settled = false;
+  const go = () => { if (!settled && seq === lockSeq) { settled = true; enterPlay(); } };
+  try {
+    const res = canvas.requestPointerLock?.();
+    // 锁定成功后会走 pointerlockchange，撤销尚未执行的兜底定时器，避免
+    // 定时器在几百毫秒后把 fallbackLook 重新打开、造成视角/状态抖动。
+    if (res && res.then) res.then(() => { lockSeq = seq; }).catch(() => { fallbackLook = true; go(); });
+    setTimeout(() => { if (seq === lockSeq && !document.pointerLockElement) { fallbackLook = true; go(); } }, 350);
+  } catch (err) { fallbackLook = true; go(); }
+}
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  if (locked) { lockSeq++; fallbackLook = false; enterPlay(); }
+  else if (state === 'playing' && !ui) pause();
+});
+document.addEventListener('pointerlockerror', () => { fallbackLook = true; });
+$('ovBtn').addEventListener('click', () => {
+  initAudio();
+  if (state === 'dead') respawn();
+  requestLock();
+});
+$('creativeBtn').addEventListener('click', () => {
+  initAudio();
+  toggleCreative();
+  showOverlay('paused');   // 刷新面板上的模式说明与按钮文字
+});
+
+
+/* ══════════════════ 28. 昼夜循环 ══════════════════ */
+const DAY_LENGTH = 300;
+const sunDir = new THREE.Vector3(0, 1, 0);
+const SKY = {
+  zenithDay: new THREE.Color(0x2f6fd6), zenithNight: new THREE.Color(0x050a1c),
+  horizonDay: new THREE.Color(0xbcd9ff), horizonNight: new THREE.Color(0x0d1628), horizonDusk: new THREE.Color(0xff8a3d),
+  sunDay: new THREE.Color(0xfff3d6), sunDusk: new THREE.Color(0xff7a2a), white: new THREE.Color(0xffffff),
+  ambientNight: new THREE.Color(0x6f86c0),
+};
+const lin = { zenith: new THREE.Color(), horizon: new THREE.Color(), sun: new THREE.Color() };
+let night = 0, dusk = 0, dayF = 1;
+
+function updateDayNight(dt) {
+  if (state === 'playing') timeOfDay = (timeOfDay + dt / DAY_LENGTH) % 1;   // 菜单/暂停时时间冻结
+  const a = timeOfDay * Math.PI * 2;
+  sunDir.set(Math.cos(a), Math.sin(a), 0.38).normalize();
+  const e = sunDir.y;
+  dayF = smoothstep(-0.1, 0.22, e);
+  night = 1 - smoothstep(-0.24, -0.05, e);
+  dusk = Math.exp(-(((e - 0.03) / 0.15) ** 2));
+  lin.zenith.lerpColors(SKY.zenithNight, SKY.zenithDay, dayF);
+  lin.horizon.lerpColors(SKY.horizonNight, SKY.horizonDay, dayF).lerp(SKY.horizonDusk, dusk * 0.7);
+  lin.sun.lerpColors(SKY.sunDusk, SKY.sunDay, smoothstep(0, 0.3, e));
+  const sunI = 2.7 * smoothstep(-0.03, 0.1, e), moonI = 0.5 * night;
+  if (sunI >= moonI) { lightDir.copy(sunDir); sun.intensity = sunI; sun.color.copy(lin.sun); }
+  else { lightDir.copy(sunDir).negate(); sun.intensity = moonI; sun.color.set(0x93b4ff); }
+  sun.castShadow = sun.intensity > 0.06;
+  hemi.intensity = 0.24 + 1.0 * dayF;
+  hemi.color.copy(lin.zenith).lerp(SKY.white, 0.45);
+  hemi.groundColor.set(0x9a8a70).multiplyScalar(0.3 + 0.7 * dayF);
+  amb.intensity = 0.16 + 0.44 * dayF;
+  amb.color.set(0xffffff).lerp(SKY.ambientNight, night * 0.6);
+  scene.fog.color.copy(lin.horizon);
+  const u = skyMat.uniforms;
+  u.uSunDir.value.copy(sunDir); u.uZenith.value.copy(lin.zenith); u.uHorizon.value.copy(lin.horizon); u.uSunColor.value.copy(lin.sun);
+  u.uNight.value = night; u.uDusk.value = dusk; u.uDay.value = dayF;
+  cloudMat.color.setScalar(0.07 + 0.93 * dayF);
+  pMat.uniforms.uLight.value = 0.35 + 0.75 * dayF;
+  // 手持物品与矿灯跟随玩家所在位置的天光
+  const local = world.lightAt(Math.floor(player.pos.x), Math.floor(player.pos.y + 1), Math.floor(player.pos.z));
+  const dim = 0.25 + 0.75 * local;
+  handHemi.intensity = hemi.intensity * dim; handHemi.color.copy(hemi.color); handHemi.groundColor.copy(hemi.groundColor);
+  handAmb.intensity = amb.intensity * dim; handAmb.color.copy(amb.color);
+  handSun.intensity = (sun.intensity * 0.75 + 0.3) * dim + 1.2 * (1 - local);
+  handSun.color.copy(sun.color).lerp(LAMP_COLOR, 1 - local);
+  lamp.intensity = 22 * (1 - local);
+  lamp.position.set(player.pos.x, player.pos.y + P_EYE, player.pos.z);
+}
+
+/* ══════════════════ 29. 手持物品（独立场景，避免穿墙） ══════════════════ */
+const handScene = new THREE.Scene();
+const handCam = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
+const handHemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1);
+const handSun = new THREE.DirectionalLight(0xffffff, 1.5);
+const handAmb = new THREE.AmbientLight(0xffffff, 0.5);
+// 光从镜头一侧的右上方打来，保证看得见的正面、顶面受光，左侧面稍暗以体现体积
+handSun.position.set(0.35, 1.0, 0.8);
+handScene.add(handHemi, handSun, handAmb);
+const armGeo = new THREE.BoxGeometry(0.19, 0.56, 0.19);
+const armMat = new THREE.MeshLambertMaterial({ color: 0xd8a07a });
+let handMesh = null;
+const handBase = new Float32Array([0, 0, 0]);
+function setHandItem() {
+  if (handMesh) handScene.remove(handMesh);
+  const s = held(), it = s ? ITEMS[s.id] : null;
+  if (!s) {
+    handMesh = new THREE.Mesh(armGeo, armMat);
+    handBase.set([0.55, 0, 0.3]);
+  } else if (it.block !== undefined && !it.flat) {
+    handMesh = new THREE.Mesh(itemGeometry(s.id, 0.5), BLOCKS[s.id].cutout ? matCutout : matOpaque);
+    handBase.set([0.18, 0.62, 0]);
+  } else {
+    handMesh = new THREE.Mesh(itemGeometry(s.id, 0.95), itemMat);
+    handBase.set([0.14, -0.38, 0.78]);
+  }
+  handScene.add(handMesh);
+}
+function updateHand(dt) {
+  if (!handMesh) return;
+  swing = Math.min(1, swing + dt / 0.26);
+  const sw = Math.sin(swing * Math.PI);
+  let x = 0.74 + Math.cos(bobT) * 0.022 * bobAmt, y = -0.66 + Math.abs(Math.sin(bobT)) * 0.045 * bobAmt - sw * 0.22, z = -1.12 - sw * 0.16;
+  let rx = -sw * 0.75, ry = sw * 0.35, rz = 0;
+  if (player.eatT > 0) { y += Math.sin(timeAcc * 34) * 0.05 - 0.12; z += 0.16; rx -= 0.55; }
+  if (player.bowCharge >= 0) { const c = Math.min(1, player.bowCharge); z += c * 0.24; x -= c * 0.08; ry -= c * 0.25; rz += c * 0.4; }
+  handMesh.position.set(x, y, z);
+  handMesh.rotation.set(handBase[0] + rx, handBase[1] + ry, handBase[2] + rz);
+}
+
+/* ══════════════════ 30. 区块流式加载 ══════════════════ */
+const MIN_R = 5, MAX_R = 9;
+let viewRadius = 7;
+const OFFSETS = [];
+for (let x = -(MAX_R + 1); x <= MAX_R + 1; x++) for (let z = -(MAX_R + 1); z <= MAX_R + 1; z++) {
+  OFFSETS.push({ x, z, d: Math.max(Math.abs(x), Math.abs(z)), e: x * x + z * z });
+}
+OFFSETS.sort((a, b) => a.d - b.d || a.e - b.e);
+let lastCx = 1e9, lastCz = 1e9;
+
+function neighborsReady(cx, cz) {
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    if (!dx && !dz) continue;
+    const c = world.chunks.get(world.key(cx + dx, cz + dz));
+    if (!c || !c.hasData) return false;
+  }
+  return true;
+}
+function applyFog() {
+  const far = (viewRadius - 0.5) * CHUNK - 6;
+  scene.fog.near = far * 0.5;
+  scene.fog.far = far;
+}
+applyFog();
+// 生成 / 建网格，受每帧时间预算约束；返回可视范围内已建网格的区块数
+function streamChunks(budgetMs) {
+  const pcx = Math.floor(player.pos.x / CHUNK), pcz = Math.floor(player.pos.z / CHUNK);
+  if (pcx !== lastCx || pcz !== lastCz) {
+    for (const c of world.chunks.values()) {
+      if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cz - pcz)) > viewRadius + 2) {
+        for (const m of c.meshes) { scene.remove(m); m.geometry.dispose(); }
+        for (const m of c.torchMeshes) scene.remove(m);
+        world.chunks.delete(world.key(c.cx, c.cz));
+      }
+    }
+    lastCx = pcx; lastCz = pcz;
+  }
+  const t0 = performance.now();
+  let done = 0;
+  for (const o of OFFSETS) {
+    if (o.d > viewRadius + 1) break;
+    if (performance.now() - t0 > budgetMs) return done;
+    const key = world.key(pcx + o.x, pcz + o.z);
+    let c = world.chunks.get(key);
+    if (!c) {
+      c = new Chunk(pcx + o.x, pcz + o.z);
+      world.chunks.set(key, c);
+      generateChunk(c);
+    }
+    if (o.d <= viewRadius) {
+      if (!c.meshed && neighborsReady(c.cx, c.cz)) buildChunkMesh(c);
+      if (c.meshed) done++;
+    }
+  }
+  return done;
+}
+
+// 出生点：平整的草地，5 格内没有树、8 格内树木稀疏；并朝向视野最开阔的方向
+function spawnScore(gx, gz) {
+  const h = surfaceHeight(gx, gz);
+  if (h < SEA + 3 || h > 130 || treeAt(gx, gz, h)) return null;
+  if ([surfaceHeight(gx + 2, gz), surfaceHeight(gx - 2, gz), surfaceHeight(gx, gz + 2), surfaceHeight(gx, gz - 2)].some((v) => Math.abs(v - h) > 2)) return null;
+  let far = 0;
+  for (let dx = -8; dx <= 8; dx++) for (let dz = -8; dz <= 8; dz++) {
+    const x = gx + dx, z = gz + dz;
+    if (!treeAt(x, z, surfaceHeight(x, z))) continue;
+    if (Math.max(Math.abs(dx), Math.abs(dz)) <= 5) return null;
+    far++;
+  }
+  return far < 12 ? { gx, gz, h } : null;
+}
+function bestYaw(gx, gz, h) {
+  let best = 0.7, bestScore = -Infinity;
+  for (let i = 0; i < 32; i++) {
+    const yw = (i / 32) * Math.PI * 2;
+    let score = 0;
+    for (let d = 6; d <= 42; d += 6) for (let o = -2; o <= 2; o += 2) {
+      const dist = d + Math.abs(o) * 2;
+      const x = gx + Math.round(-Math.sin(yw) * dist + Math.cos(yw) * o);
+      const z = gz + Math.round(-Math.cos(yw) * dist - Math.sin(yw) * o);
+      const hh = surfaceHeight(x, z);
+      score += clamp((h + 4 - hh) / 8, -0.5, 1) - (treeAt(x, z, hh) ? 1.5 : 0);
+    }
+    if (score > bestScore) { bestScore = score; best = yw; }
+  }
+  return best;
+}
+function findSpawn() {
+  for (let r = 0; r <= 96; r += 4) {
+    const n = Math.max(1, r);
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2;
+      const s = spawnScore(Math.round(Math.cos(ang) * r), Math.round(Math.sin(ang) * r));
+      if (s) return { pos: [s.gx + 0.5, s.h + 1.01, s.gz + 0.5], yaw: bestYaw(s.gx, s.gz, s.h) };
+    }
+  }
+  return { pos: [8.5, surfaceHeight(8, 8) + 1.01, 8.5], yaw: 0.7 };
+}
+
+/* ══════════════════ 31. 主循环 ══════════════════ */
+let fps = 0, frameAcc = 0, frameCnt = 0, goodSecs = 0, badSecs = 0, debugAcc = 0, lavaTimer = 0, timeAcc = 0;
+const baseFov = 75;
+const drawStats = { calls: 0, tris: 0 };
+
+function updateLavaLights(dt) {
+  lavaTimer -= dt;
+  if (lavaTimer > 0) return;
+  lavaTimer = 0.5;
+  const pts = [];
+  for (const c of world.chunks.values()) {
+    if (!c.lava.length) continue;
+    for (const p of c.lava) {
+      const d = Math.hypot(p[0] - player.pos.x, p[1] - player.pos.y, p[2] - player.pos.z);
+      if (d < 30) pts.push([d, p]);
+    }
+  }
+  pts.sort((a, b) => a[0] - b[0]);
+  lavaLights.forEach((l, i) => {
+    if (pts[i]) { l.position.set(pts[i][1][0], pts[i][1][1] + 0.4, pts[i][1][2]); l.intensity = 26; } else l.intensity = 0;
+  });
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0, (now - (frame.last || now)) / 1000));
+  frame.last = now;
+  timeAcc += dt;
+
+  const loading = state === 'loading';
+  const done = streamChunks(loading ? 30 : 6);
+  if (loading) {
+    const need = (2 * viewRadius + 1) ** 2;
+    $('ovBtn').textContent = `正在生成世界… ${Math.min(100, Math.round((done / need) * 100))}%`;
+    if (done >= need) {
+      // 出生点周围清掉贴脸的草丛，并在附近放几群动物
+      const [sx, sy, sz] = spawnPoint;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = 0; dy <= 1; dy++) {
+        if (BLOCKS[world.getBlock(Math.floor(sx) + dx, Math.floor(sy) + dy, Math.floor(sz) + dz)]?.cross) {
+          world.setBlock(Math.floor(sx) + dx, Math.floor(sy) + dy, Math.floor(sz) + dz, 0);
+        }
+      }
+      for (let i = 0; i < 9; i++) trySpawn(false, 7, 22);
+      state = 'menu';
+      showOverlay('menu');
+      $('ovBtn').disabled = false;
+    }
+  }
+
+  if (state === 'playing') updatePlayer(dt);
+  else if (state === 'menu') yaw += dt * 0.04;
+  else { updateDrops(dt); crackMesh.visible = false; highlight.visible = false; mobOutline.visible = false; }
+  if (!loading) { updateMobs(dt); updateArrows(dt); tickFurnaces(dt); updateSpawning(dt); }
+
+  updateDayNight(dt);
+  updateParticles(dt);
+  waterTime.value += dt;
+  cloudTex.offset.x += dt * 0.0011;
+  updateLavaLights(dt);
+
+  // 相机：眼睛位置 + 行走摆动 + 受击震动
+  shake = Math.max(0, shake - dt);
+  const sh = shake > 0 ? shake * 0.06 : 0;
+  camera.rotation.set(pitch + (Math.random() - 0.5) * sh, yaw + (Math.random() - 0.5) * sh, Math.sin(bobT * 0.5) * 0.004 * bobAmt);
+  camera.position.set(player.pos.x, player.pos.y + P_EYE + Math.sin(bobT) * 0.05 * bobAmt, player.pos.z);
+  const charge = player.bowCharge >= 0 ? Math.min(1, player.bowCharge) : 0;
+  const targetFov = baseFov + (player.sprinting ? 8 : 0) - charge * 9;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+    camera.updateProjectionMatrix();
+    updatePScale();
+  }
+  sky.position.copy(camera.position);
+  placeShadowLight(player.pos);
+
+  // 水下 / 岩浆中 / 受伤的画面着色
+  let tint = '';
+  if (player.inLava) tint = 'rgba(230,80,10,.62)';
+  else if (flashTimer > 0) { flashTimer -= dt; tint = 'rgba(190,20,20,.38)'; }
+  else if (fluidAt(camera.position.x, camera.position.y, camera.position.z, B.WATER)) tint = 'rgba(18,58,150,.16)';
+  if (tintEl.dataset.tint !== tint) { tintEl.dataset.tint = tint; tintEl.style.background = tint; }
+  const under = tint.startsWith('rgba(18');
+  if (under !== frame.under) {
+    frame.under = under;
+    applyFog();
+    if (under) { scene.fog.near = 6; scene.fog.far = 96; scene.fog.color.set(0x18688f); }
+  }
+  const chEl = $('charge');
+  chEl.style.display = charge > 0.04 ? 'block' : 'none';
+  if (charge > 0.04) chEl.firstElementChild.style.width = (charge * 100) + '%';
+
+  updateHand(dt);
+  if (hintTimer > 0) { hintTimer -= dt; if (hintTimer <= 0) hintEl.style.opacity = 0; }
+  updateHud();
+  if (ui) { if (uiDirty) renderUI(); if (ui === 'furnace') updateFurnaceUI(); }
+
+  renderer.clear();
+  renderer.render(scene, camera);
+  drawStats.calls = renderer.info.render.calls;
+  drawStats.tris = renderer.info.render.triangles;
+  if (state === 'playing') {
+    renderer.clearDepth();
+    renderer.render(handScene, handCam);
+  }
+
+  // 帧率统计 + 自适应视距：开局 6 秒不参与（区块生成会拖慢前几帧），连续 2 秒过低才降、连续 6 秒充裕才升
+  frameAcc += dt; frameCnt++;
+  if (frameAcc >= 1) {
+    fps = frameCnt / frameAcc;
+    frameAcc = 0; frameCnt = 0;
+    if (fps < 30) { badSecs++; goodSecs = 0; }
+    else if (fps >= 52) { goodSecs++; badSecs = 0; }
+    else goodSecs = badSecs = 0;
+    if (!loading && player.playTime > 6) {
+      if (badSecs >= 2 && viewRadius > MIN_R) { viewRadius--; applyFog(); badSecs = 0; }
+      else if (goodSecs >= 6 && viewRadius < MAX_R) { viewRadius++; applyFog(); goodSecs = 0; }
+    }
+  }
+  if (debugOn) {
+    debugAcc += dt;
+    if (debugAcc > 0.25) {
+      debugAcc = 0;
+      const p = player.pos;
+      debugEl.textContent = [
+        `FPS ${fps.toFixed(0)}   视距 ${viewRadius} 区块   区块数 ${world.chunks.size}   生物 ${mobs.length}`,
+        `XYZ ${p.x.toFixed(2)} / ${p.y.toFixed(2)} / ${p.z.toFixed(2)}   区块 ${Math.floor(p.x / 16)}, ${Math.floor(p.z / 16)}`,
+        `绘制 ${drawStats.calls}   三角形 ${(drawStats.tris / 1000).toFixed(0)}k   掉落物 ${drops.length}`,
+        `着地 ${player.onGround}   水中 ${player.inWater}   岩浆 ${player.inLava}   时间 ${(timeOfDay * 24).toFixed(1)}h`,
+        `目标 ${targetMob ? targetMob.type : target ? `${BLOCKS[target.id].name} (${target.x},${target.y},${target.z})` : '无'}`,
+      ].join('\n');
+    }
+  }
+}
+
+/* ══════════════════ 32. 启动 ══════════════════ */
+const sp = findSpawn();
+spawnPoint = new THREE.Vector3(sp.pos[0], sp.pos[1], sp.pos[2]);
+player.pos.copy(spawnPoint);
+yaw = sp.yaw;
+buildHotbar();
+// 新手起步物资：直接写入背包，避免 addItem 触发合成类成就（玩家还没亲手做过）
+(function giveStarterKit() {
+  const kit = [[I.W_PICK, 1], [I.W_AXE, 1], [I.W_SWORD, 1], [B.TORCH, 12], [B.PLANKS, 16], [I.APPLE, 4], [B.CRAFTING, 1]];
+  let slot = 0;
+  for (const [id, n] of kit) if (slot < inv.length) { inv[slot++] = { id, n, dur: ITEMS[id].dur }; }
+  hudDirty = true;
+})();
+buildUI();
+selectSlot(0);
+resize();
+requestAnimationFrame(frame);
+
+// 调试接口（自动化测试用）
+window.__voxel = {
+  state: () => ({
+    state, ui, fps: +fps.toFixed(1), pos: player.pos.toArray().map((v) => +v.toFixed(3)), vel: player.vel.toArray().map((v) => +v.toFixed(3)),
+    onGround: player.onGround, inWater: player.inWater, inLava: player.inLava, health: player.health, food: player.food, dead: player.dead, creative: player.creative,
+    chunks: world.chunks.size, radius: viewRadius, draws: drawStats.calls, tris: drawStats.tris, time: +timeOfDay.toFixed(3), night: +night.toFixed(2),
+    target, mob: targetMob ? targetMob.type : null, inv: inv.map((s) => (s ? [s.id, s.n, s.dur] : null)), drops: drops.length, mobs: mobs.length, adv: [...advDone],
+  }),
+  look: (y, p) => { yaw = y; pitch = clamp(p, -1.55, 1.55); },
+  teleport: (x, y, z) => teleportTo(x, y, z),
+  setTime: (t) => { timeOfDay = t; },
+  creative: (on) => { const want = on === undefined ? !player.creative : !!on; if (want !== player.creative) toggleCreative(); return player.creative; },
+  start: () => { fallbackLook = true; enterPlay(); },
+  key: (code, down) => { keys[code] = !!down; },
+  mouse: (btn, down) => {
+    if (btn === 'left') { if (down) { input.mine = true; swing = Math.min(swing, 0.3); if (targetMob) attackMob(targetMob); } else releaseMine(); }
+    else if (btn === 'right') { if (down) { input.place = true; input.placeTimer = 0; } else releaseUse(); }
+  },
+  getBlock: (x, y, z) => world.getBlock(x, y, z),
+  set: (x, y, z, id) => world.setBlock(x, y, z, id),
+  give: (id, n = 1) => addItem(id, n),
+  slot: (i) => selectSlot(i),
+  mobs: () => mobs.map((m) => ({ type: m.type, pos: m.pos.toArray().map((v) => +v.toFixed(2)), hp: m.hp, dead: m.dead })),
+  spawn: (type, dx, dz) => { const m = spawnMob(type, player.pos.x + dx, player.pos.y + 1.5, player.pos.z + dz); return !!m; },
+  dbg: { scene, mobs, renderer, updateMob, updateMobs },
+  ui: (kind, pos) => { if (kind) openUI(kind, pos); else closeUI(true); },
+  craft: (i) => fillRecipe(i),
+  take: () => takeResult(true),
+  furnace: () => (openFurnace ? { in: openFurnace.in, fuel: openFurnace.fuel, out: openFurnace.out, burn: +openFurnace.burn.toFixed(2), prog: +openFurnace.prog.toFixed(2) } : null),
+  tickFurnace: (n = 1, dt = 0.05) => { for (let i = 0; i < n; i++) tickFurnaces(dt); },
+  palace: PALACE,
+  tombRooms: TOMB_ROOMS,
+  palaceBlock: (x, y, z) => palaceBlock(x, y, z, world.getBlock(x, y, z)),
+  countBlocks: (id) => { let n = 0; const lim = Math.min(40, viewRadius); for (let cx = -lim; cx <= lim; cx++) for (let cz = -lim; cz <= lim; cz++) { const c = world.chunks.get(world.key(cx, cz)); if (c && c.hasData) for (let i = 0; i < c.data.length; i++) if (c.data[i] === id) n++; } return n; },
+};
+</script>
+</body>
+</html>
